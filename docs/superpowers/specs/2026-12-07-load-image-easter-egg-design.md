@@ -84,3 +84,25 @@ Overlay layout details, suggestion emoji list, crop-box interaction details, res
   - Ties go to the color listed first in the palette.
 - Same output shape as Smooth (`{ r, g, b, a }` per cell, row 0 = top), so the preview and Apply are unchanged.
 - Cell boundaries are the same as Smooth: column fractions, equal rows, pixel-center rule.
+
+## Addendum (2026-12-07): Draw mode and sprite galleries
+
+**Why:** at 12×8, automatic image conversion stays hit-or-miss. Jeremy wants a basic draw mode where every source (sprite, image or blank) fills one editable canvas that can then be touched up before Apply.
+
+**Approaches considered (draw location):** (A) edit the preview canvas inside the overlay; (B) draw directly on the live Tonemap grid. **Chosen by Jeremy: A.** It's isolated from the grid's own click and keyboard handling, and simpler.
+
+**Design**
+- **One drawing:** `cols × rows` cells (12 × 8 from the grid layout), each `{ r, g, b, a }`. The preview canvas *is* the drawing, made larger. Apply paints exactly these cells. The drawing persists while the page is open, so reopening the overlay shows it again.
+- **Sources** (tabs above the canvas), each of which *replaces* the drawing:
+  - **Music:** about 10 sprites drawn for Tonemap at 12×8: eighth note, beamed notes, sharp (pitch-sharp color), flat (pitch-flat color), piano keys aligned to the C…B columns, violin, tuning fork, metronome, "440", and the Tonemap logo.
+  - **Faces:** the KabGames 8×8 emoji faces, CC0. 229 after removing duplicates.
+  - **Game:** a curated ~88 of the Mini Roguelike 8×8 tiles (Kenney / Morgan McGuire, CC0). Wall and water fragments are left out.
+  - **Image:** the existing file / drop import with Fit, Style and Colors. Changing any of them refills the drawing.
+  - Sprites are stored in the file as strings, one character per pixel ("." = transparent, otherwise an index into that pack's palette). 8×8 sprites are centered on the grid (2 empty columns each side); exact colors, no resampling.
+- **Tools:** Pencil (default) and Eraser (sets a cell empty), plus an Eyedropper button. Alt/Option-click picks up a color with any tool.
+  - Click or drag paints; one drag is one undo step.
+  - **Undo** (up to 50 steps, also Cmd/Ctrl+Z while the overlay is open) and **Clear** (a blank drawing).
+  - Every source change is also undoable.
+- **Colors:** a swatch row. Basics come first (black, white, and the current palette's sharp, center and flat), then the colors in the drawing, most-used first, up to 16 in total, then a "+" that opens the system color picker. Drawn cells are full brightness.
+- **Typed emoji are removed:** the emoji text field and suggestion row go away; the Faces tab replaces them.
+- **Footer credit:** "Pixel art: KabGames · Kenney & Morgan McGuire (CC0)". *My call.*
