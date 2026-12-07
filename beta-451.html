@@ -7138,6 +7138,7 @@
   let imageEggTool = "pencil";                       // "pencil" | "eraser" | "picker"
   let imageEggColor = null;                          // { r, g, b }; null = palette center color
   let imageEggStroke = null;                         // { pointerId, x, y } while dragging
+  let imageEggCropDragging = false;                  // crop box being dragged on the source
   let imageCropRenderPending = false;
 
   function showImageMessage(text) {
@@ -7183,6 +7184,8 @@
   }
 
   function undoDrawing() {
+    // Mid-drag, the drag's next frame would overwrite the restored drawing.
+    if (imageEggStroke || imageEggCropDragging) return;
     const prev = imageEggUndo.pop();
     if (!prev) return;
     imageEggDrawing.cells = prev;
@@ -7544,6 +7547,11 @@
 
   function onDrawingPointerMove(event) {
     if (!imageEggStroke || event.pointerId !== imageEggStroke.pointerId) return;
+    // Released outside the canvas without pointer capture: the stroke is over.
+    if (event.buttons === 0) {
+      onDrawingPointerEnd(event);
+      return;
+    }
     const hit = drawingIndexesFromEvent(event, imageEggStroke);
     imageEggStroke.x = hit.x;
     imageEggStroke.y = hit.y;
@@ -16404,8 +16412,13 @@
       if (imageEggState.fitMode !== "crop" || !imageEggState.source) return;
       imageSourceCanvas.setPointerCapture(event.pointerId);
       pushDrawingUndo(); // the whole drag is one undo step
+      imageEggCropDragging = true;
       setImageCropFromPointer(event);
     });
+    const endCropDrag = () => { imageEggCropDragging = false; };
+    imageSourceCanvas.addEventListener("pointerup", endCropDrag);
+    imageSourceCanvas.addEventListener("pointercancel", endCropDrag);
+    imageSourceCanvas.addEventListener("lostpointercapture", endCropDrag);
     imageSourceCanvas.addEventListener("pointermove", event => {
       if (!imageSourceCanvas.hasPointerCapture(event.pointerId)) return;
       setImageCropFromPointer(event);
