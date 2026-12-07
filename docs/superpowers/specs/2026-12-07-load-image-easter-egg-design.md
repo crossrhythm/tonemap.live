@@ -65,3 +65,22 @@ Displayed color = `lerp(gridBg, biasRGB, coverage)`. Opaque pixels show their tr
 
 ## Left to the builder
 Overlay layout details, suggestion emoji list, crop-box interaction details, resampling implementation.
+
+## Addendum (2026-12-07): Pixel art style
+
+**Why:** averaging every pixel in a cell blurs simple images. A cell that straddles an outline and a fill comes out a muddy in-between color. Jeremy wants an "8-bit" look.
+
+**Approaches considered:** (1) majority color per cell; (2) reduce the whole image to a small palette, then majority per cell; (3) hard edges (a cell is drawn or empty), combined with either. Dithering was rejected because it reads as noise at 12×8. **Chosen (Jeremy, 2026-12-07): 2 + 3 as a new default style, with today's averaging kept as an option.**
+
+**Design**
+- Two new controls in the overlay's Fit row:
+  - **Style:** *Pixel art* (default) or *Smooth* (the existing averaging, unchanged).
+  - **Colors:** 4 / 8 / 16, default 8. Only used by Pixel art; disabled when Smooth is selected.
+  - Both are session-only, like Fit.
+- **Palette:** built from the sampled image's pixels that are at least half opaque (alpha ≥ 128). Median cut to at most N colors, refined by a few k-means passes. Deterministic. An image with N or fewer distinct colors keeps them exactly.
+- **Per cell:**
+  - Coverage = share of the cell's pixels that are at least half opaque. Under 50% → empty (background).
+  - Otherwise the cell takes the palette color that most of its opaque pixels are closest to, at full brightness (a = 1).
+  - Ties go to the color listed first in the palette.
+- Same output shape as Smooth (`{ r, g, b, a }` per cell, row 0 = top), so the preview and Apply are unchanged.
+- Cell boundaries are the same as Smooth: column fractions, equal rows, pixel-center rule.
