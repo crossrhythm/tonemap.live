@@ -4271,6 +4271,103 @@
     padding: 2rem 0;
   }
 
+  /* Load Image easter egg (Status -> Image) */
+  .img-egg-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin-bottom: 0.6rem;
+  }
+
+  .img-egg-emoji-input {
+    width: 10rem;
+    background: var(--bg-panel);
+    color: var(--text-lite);
+    border: 1px solid var(--border-dim);
+    border-radius: 0.5rem;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.85rem;
+  }
+
+  .img-egg-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .img-egg-suggestions button {
+    font-size: 1.25rem;
+    line-height: 1;
+    padding: 0.25rem 0.35rem;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 0.4rem;
+    cursor: pointer;
+  }
+
+  .img-egg-suggestions button:hover,
+  .img-egg-suggestions button:focus-visible {
+    border-color: var(--border-dim);
+  }
+
+  .img-egg-fit-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: 0.75rem;
+    color: var(--ui-text-muted-strong);
+    margin-bottom: 0.75rem;
+  }
+
+  .img-egg-canvases {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .img-egg-canvases figure {
+    margin: 0;
+  }
+
+  .img-egg-canvases figcaption {
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    margin-bottom: 0.35rem;
+  }
+
+  .img-egg-canvases canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 0.4rem;
+    border: 1px solid var(--ui-overlay-card-border);
+  }
+
+  #imageSourceCanvas {
+    touch-action: none;
+  }
+
+  #imageOverlay.img-egg-drag-over .status-overlay-card {
+    outline: 2px dashed var(--accent-green);
+    outline-offset: -6px;
+  }
+
+  .img-egg-message {
+    font-size: 0.75rem;
+    color: var(--warn-color);
+    min-height: 1em;
+    margin: 0.5rem 0 0;
+  }
+
+  @media (max-width: 640px) {
+    .img-egg-canvases {
+      grid-template-columns: 1fr;
+    }
+  }
+
 </style>
 
 </head>
@@ -4996,6 +5093,14 @@
           <span id="deactivateMsg" style="font-size:0.8rem; color:var(--err-color);"></span>
         </div>
       </section>
+
+      <section class="status-section">
+        <h3 class="status-section-title">Image</h3>
+        <div class="status-row">
+          <span class="status-key">Paint a picture on the grid</span>
+          <button id="loadImageBtn" class="status-btn" type="button">Load Image…</button>
+        </div>
+      </section>
       </div>
     </div>
 
@@ -5003,6 +5108,50 @@
       <span class="status-footer-brand">Tonemap.Live</span>
       <span class="status-footer-state">Status OK</span>
       <button id="whatsNewReopenBtn" class="status-btn" type="button" style="font-size:0.7rem;padding:0.2rem 0.6rem;">What's New</button>
+    </div>
+  </div>
+</div>
+
+<div id="imageOverlay" class="status-overlay" aria-hidden="true">
+  <div class="status-overlay-card" role="dialog" aria-modal="true" aria-labelledby="imageOverlayTitle">
+    <div class="status-overlay-header">
+      <div class="status-overlay-title">
+        <span id="imageOverlayTitle">Load Image</span>
+      </div>
+      <button id="imageCloseBtn" class="status-close-btn" type="button" aria-label="Close load image overlay">Close ✕</button>
+    </div>
+    <div class="status-overlay-body scroll-fade-y" id="imageOverlayBody">
+      <div class="img-egg-sources">
+        <button id="imageChooseBtn" class="status-btn" type="button">Choose file…</button>
+        <input id="imageFileInput" type="file" accept="image/*" hidden>
+        <input id="imageEmojiInput" class="img-egg-emoji-input" type="text" placeholder="or type an emoji" aria-label="Emoji to paint" autocomplete="off" spellcheck="false">
+      </div>
+      <div id="imageEmojiSuggestions" class="img-egg-suggestions" aria-label="Suggested emoji">
+        <button type="button">😀</button><button type="button">❤️</button><button type="button">🌈</button><button type="button">🎻</button><button type="button">🎹</button><button type="button">🎸</button><button type="button">🎺</button><button type="button">🎵</button><button type="button">🌻</button><button type="button">🐱</button>
+      </div>
+      <div class="img-egg-fit-row">
+        <label for="imageFitSelect">Fit</label>
+        <select id="imageFitSelect">
+          <option value="stretch">Stretch</option>
+          <option value="fit">Fit</option>
+          <option value="crop">Crop to grid shape</option>
+        </select>
+      </div>
+      <div class="img-egg-canvases">
+        <figure>
+          <figcaption>Image (drop a file anywhere here)</figcaption>
+          <canvas id="imageSourceCanvas" width="240" height="240"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Grid preview</figcaption>
+          <canvas id="imagePreviewCanvas" width="480" height="320"></canvas>
+        </figure>
+      </div>
+      <p id="imageMessage" class="img-egg-message" role="status"></p>
+    </div>
+    <div class="ns-footer">
+      <span class="ns-footer-note">Sets Color Hold to No fade and the grid to 8 rows. Playing paints over the picture; Reset clears it.</span>
+      <button id="imageApplyBtn" class="status-btn" type="button" disabled>Apply</button>
     </div>
   </div>
 </div>
@@ -5371,6 +5520,19 @@
   const optionInfoButtons = Array.from(document.querySelectorAll("[data-info-key]"));
   const statusToggleBtn = document.getElementById("statusToggleBtn");
   const statusOverlay   = document.getElementById("statusOverlay");
+  const loadImageBtn          = document.getElementById("loadImageBtn");
+  const imageOverlay          = document.getElementById("imageOverlay");
+  const imageOverlayBodyEl    = document.getElementById("imageOverlayBody");
+  const imageCloseBtn         = document.getElementById("imageCloseBtn");
+  const imageApplyBtn         = document.getElementById("imageApplyBtn");
+  const imageChooseBtn        = document.getElementById("imageChooseBtn");
+  const imageFileInput        = document.getElementById("imageFileInput");
+  const imageEmojiInput       = document.getElementById("imageEmojiInput");
+  const imageEmojiSuggestions = document.getElementById("imageEmojiSuggestions");
+  const imageFitSelect        = document.getElementById("imageFitSelect");
+  const imageSourceCanvas     = document.getElementById("imageSourceCanvas");
+  const imagePreviewCanvas    = document.getElementById("imagePreviewCanvas");
+  const imageMessageEl        = document.getElementById("imageMessage");
   const statusCloseBtn  = document.getElementById("statusCloseBtn");
   const quickLine1 = document.getElementById("quickLine1");
   const quickLine2 = document.getElementById("quickLine2");
@@ -6178,6 +6340,31 @@
       if (rows > best.rows) best = { lowNote: name, rows };
     }
     return best;
+  }
+
+  function openImageOverlay() {
+    if (!imageOverlay) return;
+    if (imageOverlay.classList.contains("open")) return;
+    imageOverlay.classList.add("open");
+    imageOverlay.setAttribute("aria-hidden", "false");
+    document.addEventListener("keydown", onImageOverlayKeyDown);
+    attachScrollFade(imageOverlayBodyEl);
+    if (imageCloseBtn) imageCloseBtn.focus();
+  }
+
+  function closeImageOverlay() {
+    if (!imageOverlay) return;
+    if (!imageOverlay.classList.contains("open")) return;
+    imageOverlay.classList.remove("open");
+    imageOverlay.setAttribute("aria-hidden", "true");
+    document.removeEventListener("keydown", onImageOverlayKeyDown);
+    if (statusToggleBtn) statusToggleBtn.focus();
+  }
+
+  function onImageOverlayKeyDown(event) {
+    if (event.key === "Escape") {
+      closeImageOverlay();
+    }
   }
 
   function openNoteStatsOverlay() {
@@ -14846,6 +15033,23 @@
 
   if (noteStatsCloseBtn) {
     noteStatsCloseBtn.addEventListener("click", () => closeNoteStatsOverlay());
+  }
+
+  if (loadImageBtn) {
+    loadImageBtn.addEventListener("click", () => {
+      closeStatusOverlay();
+      openImageOverlay();
+    });
+  }
+
+  if (imageCloseBtn) {
+    imageCloseBtn.addEventListener("click", () => closeImageOverlay());
+  }
+
+  if (imageOverlay) {
+    imageOverlay.addEventListener("click", event => {
+      if (event.target === imageOverlay) closeImageOverlay();
+    });
   }
 
   if (noteStatsOverlay) {
