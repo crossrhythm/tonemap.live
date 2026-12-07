@@ -6349,6 +6349,7 @@
     imageOverlay.setAttribute("aria-hidden", "false");
     document.addEventListener("keydown", onImageOverlayKeyDown);
     attachScrollFade(imageOverlayBodyEl);
+    renderImageOverlayPreview();
     if (imageCloseBtn) imageCloseBtn.focus();
   }
 
@@ -6365,6 +6366,235 @@
     if (event.key === "Escape") {
       closeImageOverlay();
     }
+  }
+
+  const IMAGE_EGG_WANTED_ROWS = 8;
+  const IMAGE_EGG_SAMPLE_WIDTH = 240;   // offscreen sampling canvas width, px
+  const IMAGE_EGG_EMOJI_SIZE = 256;     // emoji is drawn on a square canvas this size
+  const IMAGE_EGG_READ_ERROR = "Couldn't read that image.";
+  const imageEggState = {
+    source: null,          // HTMLImageElement or HTMLCanvasElement
+    srcW: 0,
+    srcH: 0,
+    isEmoji: false,
+    fitMode: "stretch",    // "stretch" | "fit" | "crop"
+    cropCenter: { x: 0.5, y: 0.5 },
+    objectUrl: null
+  };
+
+  function showImageMessage(text) {
+    if (imageMessageEl) imageMessageEl.textContent = text || "";
+  }
+
+  // Rows, low note, column widths and on-screen shape the image will be painted at.
+  function getImageTargetLayout() {
+    const options = Array.from(lowNoteSelect?.options || []).map(opt => opt.value);
+    const pick = options.length
+      ? pickLowNoteForRows(options, IMAGE_EGG_WANTED_ROWS, name => getRangeLimitsForLow(name).maxOctaves)
+      : { lowNote: null, rows: IMAGE_EGG_WANTED_ROWS };
+    const colFractions = getGridColumnWidths(gridLowestMidiC ?? 0);
+    const w = noteGrid?.clientWidth || 0;
+    const h = noteGrid?.clientHeight || 0;
+    const aspect = (w > 0 && h > 0) ? w / h : 1.5; // grid hidden (e.g. Note View): assume 3:2
+    return { lowNote: pick.lowNote, rows: pick.rows, colFractions, aspect };
+  }
+
+  function sampleImageCells(layout) {
+    const s = imageEggState;
+    if (!s.source) return null;
+    const w = IMAGE_EGG_SAMPLE_WIDTH;
+    const h = Math.max(layout.rows * 4, Math.round(w / layout.aspect));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    const r = computeImageDrawRect(s.srcW, s.srcH, w, h, s.fitMode, s.cropCenter);
+    ctx.drawImage(s.source, r.sx, r.sy, r.sw, r.sh, r.dx, r.dy, r.dw, r.dh);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    return averageImageCells(data, w, h, layout.colFractions, layout.rows);
+  }
+
+  function setImageSource(source, srcW, srcH, isEmoji) {
+    imageEggState.source = source;
+    imageEggState.srcW = srcW;
+    imageEggState.srcH = srcH;
+    imageEggState.isEmoji = isEmoji;
+    imageEggState.fitMode = isEmoji ? "fit" : "stretch";
+    imageEggState.cropCenter = { x: 0.5, y: 0.5 };
+    if (imageFitSelect) imageFitSelect.value = imageEggState.fitMode;
+    showImageMessage("");
+    renderImageOverlayPreview();
+  }
+
+  function loadImageFile(file) {
+    if (!file) return;
+    if (file.type && !file.type.startsWith("image/")) {
+      showImageMessage(IMAGE_EGG_READ_ERROR);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      // Keep the URL alive while this image is the source; revoke the previous one.
+      if (imageEggState.objectUrl) URL.revokeObjectURL(imageEggState.objectUrl);
+      imageEggState.objectUrl = url;
+      let w = img.naturalWidth;
+      let h = img.naturalHeight;
+      if (!w || !h) { w = 512; h = 512; } // SVG without an intrinsic size
+      setImageSource(img, w, h, false);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      showImageMessage(IMAGE_EGG_READ_ERROR);
+    };
+    img.src = url;
+  }
+
+  function firstGrapheme(text) {
+    const t = String(text || "").trim();
+    if (!t) return "";
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      for (const part of segmenter.segment(t)) return part.segment;
+    }
+    return Array.from(t)[0] || "";
+  }
+
+  // Draws the emoji with the device's emoji font, then trims it to its visible
+  // pixels so it fills as much of the 12-column grid as possible.
+  function setImageSourceFromEmoji(text) {
+    const glyph = firstGrapheme(text);
+    if (!glyph) return;
+    const size = IMAGE_EGG_EMOJI_SIZE;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.font = `${Math.round(size * 0.85)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(glyph, size / 2, size / 2);
+    const data = ctx.getImageData(0, 0, size, size).data;
+    let minX = size, minY = size, maxX = -1, maxY = -1;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (data[(y * size + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) {
+      showImageMessage("That emoji didn't draw on this device.");
+      return;
+    }
+    const trimmed = document.createElement("canvas");
+    trimmed.width = maxX - minX + 1;
+    trimmed.height = maxY - minY + 1;
+    trimmed.getContext("2d").drawImage(canvas, -minX, -minY);
+    setImageSource(trimmed, trimmed.width, trimmed.height, true);
+  }
+
+  // Where the source sits inside the (square) source canvas: scaled to fit, centered.
+  function getImageSourceCanvasRect() {
+    const s = imageEggState;
+    const cw = imageSourceCanvas?.width || 1;
+    const ch = imageSourceCanvas?.height || 1;
+    return computeImageDrawRect(s.srcW, s.srcH, cw, ch, "fit");
+  }
+
+  function setImageCropFromPointer(event) {
+    if (!imageSourceCanvas || !imageEggState.source || imageEggState.fitMode !== "crop") return;
+    const bounds = imageSourceCanvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const px = (event.clientX - bounds.left) * (imageSourceCanvas.width / bounds.width);
+    const py = (event.clientY - bounds.top) * (imageSourceCanvas.height / bounds.height);
+    const r = getImageSourceCanvasRect();
+    imageEggState.cropCenter = {
+      x: Math.max(0, Math.min(1, (px - r.dx) / r.dw)),
+      y: Math.max(0, Math.min(1, (py - r.dy) / r.dh))
+    };
+    renderImageOverlayPreview();
+  }
+
+  function renderImageOverlayPreview() {
+    if (!imageSourceCanvas || !imagePreviewCanvas) return;
+    const s = imageEggState;
+    const layout = getImageTargetLayout();
+    const bg = getGridBackgroundRgb();
+    const bgCss = `rgb(${bg.r},${bg.g},${bg.b})`;
+    const isLightBg = (bg.r + bg.g + bg.b) / 3 > 128;
+
+    // Source thumbnail (+ crop box)
+    const sctx = imageSourceCanvas.getContext("2d");
+    sctx.clearRect(0, 0, imageSourceCanvas.width, imageSourceCanvas.height);
+    sctx.fillStyle = bgCss;
+    sctx.fillRect(0, 0, imageSourceCanvas.width, imageSourceCanvas.height);
+    if (s.source) {
+      const r = getImageSourceCanvasRect();
+      sctx.imageSmoothingQuality = "high";
+      sctx.drawImage(s.source, r.dx, r.dy, r.dw, r.dh);
+      if (s.fitMode === "crop") {
+        const c = computeImageDrawRect(s.srcW, s.srcH, layout.aspect, 1, "crop", s.cropCenter);
+        const k = r.dw / s.srcW;
+        const x = r.dx + c.sx * k, y = r.dy + c.sy * k, w = c.sw * k, h = c.sh * k;
+        sctx.fillStyle = "rgba(0,0,0,0.5)";
+        sctx.fillRect(r.dx, r.dy, r.dw, y - r.dy);
+        sctx.fillRect(r.dx, y + h, r.dw, r.dy + r.dh - (y + h));
+        sctx.fillRect(r.dx, y, x - r.dx, h);
+        sctx.fillRect(x + w, y, r.dx + r.dw - (x + w), h);
+        sctx.strokeStyle = "rgb(34,197,94)";
+        sctx.lineWidth = 2;
+        sctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+      }
+      imageSourceCanvas.style.cursor = s.fitMode === "crop" ? "move" : "default";
+    } else {
+      sctx.fillStyle = isLightBg ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.45)";
+      sctx.font = "14px system-ui, sans-serif";
+      sctx.textAlign = "center";
+      sctx.fillText("No image yet", imageSourceCanvas.width / 2, imageSourceCanvas.height / 2);
+    }
+
+    // Grid preview at the real grid's shape
+    const pw = imagePreviewCanvas.width;
+    const ph = Math.max(1, Math.round(pw / layout.aspect));
+    if (imagePreviewCanvas.height !== ph) imagePreviewCanvas.height = ph;
+    const pctx = imagePreviewCanvas.getContext("2d");
+    pctx.fillStyle = bgCss;
+    pctx.fillRect(0, 0, pw, ph);
+    let cells = null;
+    try {
+      cells = sampleImageCells(layout);
+    } catch (err) {
+      console.warn("Load Image: could not sample image", err);
+      showImageMessage(IMAGE_EGG_READ_ERROR);
+    }
+    const cols = layout.colFractions.length;
+    const total = layout.colFractions.reduce((sum, f) => sum + f, 0) || cols;
+    const xs = [0];
+    for (let c = 0; c < cols; c++) xs.push(xs[c] + (layout.colFractions[c] / total) * pw);
+    const rowH = ph / layout.rows;
+    for (let row = 0; row < layout.rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const cell = cells?.[row * cols + col];
+        if (cell && cell.a > 0) {
+          pctx.fillStyle = `rgb(${Math.round(lerp(bg.r, cell.r, cell.a))},${Math.round(lerp(bg.g, cell.g, cell.a))},${Math.round(lerp(bg.b, cell.b, cell.a))})`;
+          pctx.fillRect(xs[col], row * rowH, xs[col + 1] - xs[col], rowH);
+        }
+      }
+    }
+    pctx.strokeStyle = isLightBg ? "rgba(0,0,0,0.15)" : "rgba(255,255,255,0.12)";
+    pctx.lineWidth = 1;
+    pctx.beginPath();
+    for (let c = 1; c < cols; c++) { pctx.moveTo(Math.round(xs[c]) + 0.5, 0); pctx.lineTo(Math.round(xs[c]) + 0.5, ph); }
+    for (let row = 1; row < layout.rows; row++) { const y = Math.round(row * rowH) + 0.5; pctx.moveTo(0, y); pctx.lineTo(pw, y); }
+    pctx.stroke();
+
+    if (imageApplyBtn) imageApplyBtn.disabled = !cells;
   }
 
   function openNoteStatsOverlay() {
@@ -15049,6 +15279,60 @@
   if (imageOverlay) {
     imageOverlay.addEventListener("click", event => {
       if (event.target === imageOverlay) closeImageOverlay();
+    });
+    imageOverlay.addEventListener("dragover", event => {
+      event.preventDefault();
+      imageOverlay.classList.add("img-egg-drag-over");
+    });
+    imageOverlay.addEventListener("dragleave", event => {
+      if (!event.relatedTarget || !imageOverlay.contains(event.relatedTarget)) {
+        imageOverlay.classList.remove("img-egg-drag-over");
+      }
+    });
+    imageOverlay.addEventListener("drop", event => {
+      event.preventDefault();
+      imageOverlay.classList.remove("img-egg-drag-over");
+      loadImageFile(event.dataTransfer?.files?.[0]);
+    });
+  }
+
+  if (imageChooseBtn && imageFileInput) {
+    imageChooseBtn.addEventListener("click", () => imageFileInput.click());
+    imageFileInput.addEventListener("change", () => {
+      loadImageFile(imageFileInput.files?.[0]);
+      imageFileInput.value = ""; // allow choosing the same file again
+    });
+  }
+
+  if (imageEmojiInput) {
+    imageEmojiInput.addEventListener("input", () => setImageSourceFromEmoji(imageEmojiInput.value));
+  }
+
+  if (imageEmojiSuggestions) {
+    imageEmojiSuggestions.addEventListener("click", event => {
+      const btn = event.target.closest("button");
+      if (!btn) return;
+      if (imageEmojiInput) imageEmojiInput.value = btn.textContent;
+      setImageSourceFromEmoji(btn.textContent);
+    });
+  }
+
+  if (imageFitSelect) {
+    imageFitSelect.addEventListener("change", () => {
+      imageEggState.fitMode = imageFitSelect.value;
+      renderImageOverlayPreview();
+    });
+  }
+
+  if (imageSourceCanvas) {
+    imageSourceCanvas.addEventListener("pointerdown", event => {
+      if (imageEggState.fitMode !== "crop") return;
+      imageSourceCanvas.setPointerCapture(event.pointerId);
+      setImageCropFromPointer(event);
+    });
+    imageSourceCanvas.addEventListener("pointermove", event => {
+      if (!imageSourceCanvas.hasPointerCapture(event.pointerId)) return;
+      setImageCropFromPointer(event);
     });
   }
 
