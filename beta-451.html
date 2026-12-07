@@ -6284,38 +6284,48 @@
     return { sx: 0, sy: 0, sw: srcW, sh: srcH, dx: 0, dy: 0, dw: destW, dh: destH };
   }
 
-  // Average RGBA pixels into rows x colFractions.length cells (row 0 = top).
-  // Colors are alpha-weighted so transparent pixels never tint a cell; a is the
-  // cell's mean coverage, 0-1. Each pixel belongs to the cell holding its center.
-  // Coverage under 3% (an anti-aliased edge grazing a cell) counts as empty.
-  function averageImageCells(rgba, width, height, colFractions, rows) {
-    const MIN_COVERAGE = 0.03;
+  // Cell index (row * cols + col, row 0 = top) for every pixel of a width x height
+  // image: columns follow colFractions, rows are equal, and each pixel belongs
+  // to the cell holding its center. Shared by both Load Image styles.
+  function mapPixelsToCells(width, height, colFractions, rows) {
     const cols = colFractions.length;
     const total = colFractions.reduce((sum, f) => sum + f, 0) || cols;
-    const colEdges = [];
+    const colOfX = new Int32Array(width);
     let acc = 0;
-    for (let c = 0; c < cols; c++) {
-      acc += colFractions[c];
-      colEdges.push((acc / total) * width);
-    }
-    const colOfX = new Array(width);
+    let edge = (colFractions[0] / total) * width;
     for (let x = 0, c = 0; x < width; x++) {
-      while (c < cols - 1 && x + 0.5 > colEdges[c]) c++;
+      while (c < cols - 1 && x + 0.5 > edge) {
+        c++;
+        acc += colFractions[c - 1];
+        edge = ((acc + colFractions[c]) / total) * width;
+      }
       colOfX[x] = c;
     }
-    const sums = Array.from({ length: rows * cols }, () => ({ r: 0, g: 0, b: 0, a: 0, n: 0 }));
+    const cellOf = new Int32Array(width * height);
     for (let y = 0; y < height; y++) {
       const row = Math.min(rows - 1, Math.floor(((y + 0.5) / height) * rows));
-      for (let x = 0; x < width; x++) {
-        const i = (y * width + x) * 4;
-        const a = rgba[i + 3];
-        const s = sums[row * cols + colOfX[x]];
-        s.r += rgba[i] * a;
-        s.g += rgba[i + 1] * a;
-        s.b += rgba[i + 2] * a;
-        s.a += a;
-        s.n += 1;
-      }
+      for (let x = 0; x < width; x++) cellOf[y * width + x] = row * cols + colOfX[x];
+    }
+    return cellOf;
+  }
+
+  // Smooth style: average RGBA pixels into rows x colFractions.length cells.
+  // Colors are alpha-weighted so transparent pixels never tint a cell; a is the
+  // cell's mean coverage, 0-1. Coverage under 3% (an anti-aliased edge grazing
+  // a cell) counts as empty.
+  function averageImageCells(rgba, width, height, colFractions, rows) {
+    const MIN_COVERAGE = 0.03;
+    const cellOf = mapPixelsToCells(width, height, colFractions, rows);
+    const sums = Array.from({ length: rows * colFractions.length }, () => ({ r: 0, g: 0, b: 0, a: 0, n: 0 }));
+    for (let p = 0; p < width * height; p++) {
+      const i = p * 4;
+      const a = rgba[i + 3];
+      const s = sums[cellOf[p]];
+      s.r += rgba[i] * a;
+      s.g += rgba[i + 1] * a;
+      s.b += rgba[i + 2] * a;
+      s.a += a;
+      s.n += 1;
     }
     return sums.map(s => {
       if (s.a <= 0 || s.a / (255 * s.n) < MIN_COVERAGE) return { r: 0, g: 0, b: 0, a: 0 };
@@ -6325,6 +6335,109 @@
         b: Math.round(s.b / s.a),
         a: s.a / (255 * s.n)
       };
+    });
+  }
+
+  // Reduce [r, g, b] colors to at most maxColors: exact when there are few
+  // enough distinct colors, otherwise median cut refined by k-means passes.
+  // Deterministic, so the preview always matches Apply.
+  function quantizeColors(colors, maxColors) {
+    const counts = new Map();
+    for (const [r, g, b] of colors) {
+      const key = (r << 16) | (g << 8) | b;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    const distinct = [...counts.entries()]
+      .sort((x, y) => x[0] - y[0])
+      .map(([key, n]) => ({ r: (key >> 16) & 255, g: (key >> 8) & 255, b: key & 255, n }));
+    if (distinct.length <= maxColors) return distinct.map(({ r, g, b }) => ({ r, g, b }));
+
+    const boxes = [distinct];
+    while (boxes.length < maxColors) {
+      let best = -1, bestRange = -1, bestCh = "r";
+      boxes.forEach((box, i) => {
+        if (box.length < 2) return;
+        for (const ch of ["r", "g", "b"]) {
+          let lo = 255, hi = 0;
+          for (const c of box) {
+            if (c[ch] < lo) lo = c[ch];
+            if (c[ch] > hi) hi = c[ch];
+          }
+          if (hi - lo > bestRange) { bestRange = hi - lo; best = i; bestCh = ch; }
+        }
+      });
+      if (best < 0) break;
+      const box = boxes[best].slice().sort((p, q) => p[bestCh] - q[bestCh]);
+      const half = box.reduce((sum, c) => sum + c.n, 0) / 2;
+      let cut = 1;
+      for (let i = 0, seen = 0; i < box.length; i++) {
+        seen += box[i].n;
+        if (seen >= half) { cut = Math.min(box.length - 1, Math.max(1, i + 1)); break; }
+      }
+      boxes.splice(best, 1, box.slice(0, cut), box.slice(cut));
+    }
+
+    const meanOf = list => {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (const c of list) { r += c.r * c.n; g += c.g * c.n; b += c.b * c.n; n += c.n; }
+      return { r: r / n, g: g / n, b: b / n };
+    };
+    let palette = boxes.map(meanOf);
+    for (let pass = 0; pass < 4; pass++) {
+      const groups = palette.map(() => []);
+      for (const c of distinct) {
+        let bi = 0, bd = Infinity;
+        palette.forEach((p, i) => {
+          const d = (c.r - p.r) ** 2 + (c.g - p.g) ** 2 + (c.b - p.b) ** 2;
+          if (d < bd) { bd = d; bi = i; }
+        });
+        groups[bi].push(c);
+      }
+      palette = palette.map((p, i) => (groups[i].length ? meanOf(groups[i]) : p));
+    }
+    return palette.map(p => ({ r: Math.round(p.r), g: Math.round(p.g), b: Math.round(p.b) }));
+  }
+
+  // Pixel art style: one palette for the whole image, then each cell takes the
+  // palette color most of its opaque pixels are nearest to, at full strength.
+  // A pixel is opaque at alpha >= 128; a cell less than half opaque is empty.
+  function pixelArtImageCells(rgba, width, height, colFractions, rows, maxColors) {
+    const cellOf = mapPixelsToCells(width, height, colFractions, rows);
+    const opaque = [];
+    for (let p = 0; p < width * height; p++) {
+      if (rgba[p * 4 + 3] >= 128) opaque.push([rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2]]);
+    }
+    const palette = quantizeColors(opaque, maxColors);
+    const cellCount = rows * colFractions.length;
+    const votes = Array.from({ length: cellCount }, () => new Array(palette.length).fill(0));
+    const pixelsIn = new Array(cellCount).fill(0);
+    const opaqueIn = new Array(cellCount).fill(0);
+    const nearestCache = new Map();
+    for (let p = 0; p < width * height; p++) {
+      const cell = cellOf[p];
+      pixelsIn[cell]++;
+      const i = p * 4;
+      if (rgba[i + 3] < 128) continue;
+      opaqueIn[cell]++;
+      const key = (rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2];
+      let idx = nearestCache.get(key);
+      if (idx === undefined) {
+        let bd = Infinity;
+        idx = 0;
+        palette.forEach((c, k) => {
+          const d = (rgba[i] - c.r) ** 2 + (rgba[i + 1] - c.g) ** 2 + (rgba[i + 2] - c.b) ** 2;
+          if (d < bd) { bd = d; idx = k; }
+        });
+        nearestCache.set(key, idx);
+      }
+      votes[cell][idx]++;
+    }
+    return votes.map((v, cell) => {
+      if (!pixelsIn[cell] || opaqueIn[cell] * 2 < pixelsIn[cell]) return { r: 0, g: 0, b: 0, a: 0 };
+      let best = 0;
+      for (let k = 1; k < v.length; k++) if (v[k] > v[best]) best = k;
+      const c = palette[best];
+      return { r: c.r, g: c.g, b: c.b, a: 1 };
     });
   }
 

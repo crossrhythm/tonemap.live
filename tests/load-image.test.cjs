@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const TARGET = 'beta-451.html';
-const NAMES = ['computeImageDrawRect', 'averageImageCells', 'pickLowNoteForRows'];
+const NAMES = ['computeImageDrawRect', 'mapPixelsToCells', 'averageImageCells', 'pickLowNoteForRows', 'quantizeColors', 'pixelArtImageCells'];
 
 const source = fs.readFileSync(path.join(__dirname, '..', TARGET), 'utf8');
 const missing = [];
@@ -134,4 +134,59 @@ test('recomputing cell colors clears image-only label highlights and keeps playe
   rctx.recomputeAllCellColorsAndRender();
   assert.equal(rctx.cellState[60].visited, false);
   assert.equal(rctx.cellState[61].visited, true);
+});
+
+// ---- Pixel art style ----
+const colorsOf = list => Array.from(list, c => `${c.r},${c.g},${c.b}`).sort();
+const CLEAR = [0, 0, 0, 0];
+
+test('quantizeColors keeps exact colors when there are few enough', () => {
+  const input = [[255, 0, 0], [0, 0, 255], [255, 0, 0], [0, 0, 255], [0, 0, 255]];
+  assert.deepEqual(colorsOf(ctx.quantizeColors(input, 8)), ['0,0,255', '255,0,0']);
+});
+
+test('quantizeColors caps the number of colors', () => {
+  const input = [[255, 0, 0], [250, 10, 0], [0, 0, 255], [0, 10, 250]];
+  assert.equal(ctx.quantizeColors(input, 2).length, 2);
+});
+
+test('quantizeColors of nothing is an empty palette', () => {
+  assert.equal(ctx.quantizeColors([], 8).length, 0);
+});
+
+test('pixelArtImageCells takes the majority color, never a blend', () => {
+  const DARK = [128, 0, 0, 255];
+  // 4x2, 2 columns x 1 row: left cell = 3 red + 1 dark red, right cell = blue
+  const rgba = px([RED, DARK, BLUE, BLUE, RED, RED, BLUE, BLUE]);
+  assert.deepEqual(cellsOf(ctx.pixelArtImageCells(rgba, 4, 2, [1, 1], 1, 8)),
+    [{ r: 255, g: 0, b: 0, a: 1 }, { r: 0, g: 0, b: 255, a: 1 }]);
+});
+
+test('pixelArtImageCells snaps every cell to a palette color', () => {
+  const pixels = [];
+  for (let i = 0; i < 48; i++) pixels.push(i % 3 === 0 ? GREEN : BLUE);
+  const cells = cellsOf(ctx.pixelArtImageCells(px(pixels), 12, 4, Array(12).fill(1), 2, 2));
+  for (const c of cells) assert.ok(['0,255,0', '0,0,255'].includes(`${c.r},${c.g},${c.b}`), JSON.stringify(c));
+  assert.ok(cells.every(c => c.a === 1));
+});
+
+test('pixelArtImageCells: at least half covered is drawn, less is empty', () => {
+  const sixty = px([RED, RED, RED, RED, RED, RED, CLEAR, CLEAR, CLEAR, CLEAR]);
+  assert.deepEqual(cellsOf(ctx.pixelArtImageCells(sixty, 10, 1, [1], 1, 8)), [{ r: 255, g: 0, b: 0, a: 1 }]);
+  const forty = px([RED, RED, RED, RED, CLEAR, CLEAR, CLEAR, CLEAR, CLEAR, CLEAR]);
+  assert.deepEqual(cellsOf(ctx.pixelArtImageCells(forty, 10, 1, [1], 1, 8)), [{ r: 0, g: 0, b: 0, a: 0 }]);
+});
+
+test('pixelArtImageCells: a fully transparent image gives empty cells', () => {
+  const cells = cellsOf(ctx.pixelArtImageCells(px([CLEAR, CLEAR, CLEAR, CLEAR]), 2, 2, [1, 1], 2, 8));
+  assert.deepEqual(cells, Array(4).fill({ r: 0, g: 0, b: 0, a: 0 }));
+});
+
+test('pixelArtImageCells is deterministic on a many-color image', () => {
+  const pixels = [];
+  for (let i = 0; i < 240; i++) pixels.push([(i * 37) % 256, (i * 91) % 256, (i * 53) % 256, 255]);
+  const a = cellsOf(ctx.pixelArtImageCells(px(pixels), 24, 10, Array(12).fill(1), 5, 4));
+  const b = cellsOf(ctx.pixelArtImageCells(px(pixels), 24, 10, Array(12).fill(1), 5, 4));
+  assert.deepEqual(a, b);
+  assert.ok(new Set(a.map(c => `${c.r},${c.g},${c.b}`)).size <= 4);
 });
