@@ -6287,7 +6287,9 @@
   // Average RGBA pixels into rows x colFractions.length cells (row 0 = top).
   // Colors are alpha-weighted so transparent pixels never tint a cell; a is the
   // cell's mean coverage, 0-1. Each pixel belongs to the cell holding its center.
+  // Coverage under 3% (an anti-aliased edge grazing a cell) counts as empty.
   function averageImageCells(rgba, width, height, colFractions, rows) {
+    const MIN_COVERAGE = 0.03;
     const cols = colFractions.length;
     const total = colFractions.reduce((sum, f) => sum + f, 0) || cols;
     const colEdges = [];
@@ -6316,7 +6318,7 @@
       }
     }
     return sums.map(s => {
-      if (s.a <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+      if (s.a <= 0 || s.a / (255 * s.n) < MIN_COVERAGE) return { r: 0, g: 0, b: 0, a: 0 };
       return {
         r: Math.round(s.r / s.a),
         g: Math.round(s.g / s.a),
@@ -6641,7 +6643,7 @@
         updateCellColorMetadata(st, cell, cell.a, { markStained: true });
         st.displayIntensity = cell.a;
         st.lastDisplayUpdateMs = now;
-        st.visited = cell.a > 0;
+        st.visited = cell.a > 0 || st.totalVoiceMs > 0;
       }
     }
     renderHeatmap();
@@ -13723,6 +13725,9 @@
       const biasColor = computeColorBiasFromErr(recentWeighted.avgErrRatio);
 
       updateCellColorMetadata(st, biasColor, intensity);
+      // A Load Image picture may have marked unplayed cells visited (or cleared
+      // played ones); recomputing from played notes restores the real state.
+      st.visited = st.totalVoiceMs > 0;
     }
     renderHeatmap();
   }
@@ -14910,7 +14915,8 @@
       optionsOverlay?.classList.contains("open") ||
       statusOverlay?.classList.contains("open") ||
       optionInfoOverlay?.classList.contains("open") ||
-      paletteOverlay?.classList.contains("open")
+      paletteOverlay?.classList.contains("open") ||
+      imageOverlay?.classList.contains("open")
     );
   }
 

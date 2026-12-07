@@ -95,3 +95,43 @@ test('pickLowNoteForRows falls back to the most rows available', () => {
   const max = { C3: 6, C4: 5 };
   assert.deepEqual({ ...ctx.pickLowNoteForRows(Object.keys(max), 8, n => max[n]) }, { lowNote: 'C3', rows: 6 });
 });
+
+// ---- Review fixes: app integration points the Load Image overlay relies on ----
+const extract = name => {
+  const match = source.match(new RegExp('^  function ' + name + '\\([^]*?^  }', 'm'));
+  assert.ok(match, `${TARGET} is missing ${name}`);
+  return match[0];
+};
+
+test('averageImageCells: coverage under 3% counts as empty (no faint edge specks)', () => {
+  const faint = Array.from({ length: 100 }, (_, i) => (i === 0 ? RED : [0, 0, 0, 0]));
+  assert.deepEqual(cellsOf(ctx.averageImageCells(px(faint), 100, 1, [1], 1)), [{ r: 0, g: 0, b: 0, a: 0 }]);
+  const visible = Array.from({ length: 100 }, (_, i) => (i < 5 ? RED : [0, 0, 0, 0]));
+  assert.deepEqual(cellsOf(ctx.averageImageCells(px(visible), 100, 1, [1], 1)), [{ r: 255, g: 0, b: 0, a: 0.05 }]);
+});
+
+test('global shortcuts are suppressed while the Load Image overlay is open', () => {
+  const el = open => ({ classList: { contains: c => c === 'open' && open } });
+  const octx = vm.createContext({
+    optionsOverlay: el(false), statusOverlay: el(false), optionInfoOverlay: el(false),
+    paletteOverlay: el(false), imageOverlay: el(true)
+  });
+  vm.runInContext(extract('isAnyOverlayOpen'), octx);
+  assert.equal(octx.isAnyOverlayOpen(), true);
+});
+
+test('recomputing cell colors clears image-only label highlights and keeps played ones', () => {
+  const rctx = vm.createContext({
+    FULL_CONF_MS: 500, stainedThisTick: new Set(), nowMs: () => 0,
+    getHistoryWindowSeconds: () => 1, getRecentWeightedErr: () => ({ avgErrRatio: 0 }),
+    computeColorBiasFromErr: () => ({ r: 1, g: 2, b: 3 }), renderHeatmap() {},
+    cellState: {
+      60: { totalVoiceMs: 0, segments: [], visited: true },    // painted by an image only
+      61: { totalVoiceMs: 300, segments: [], visited: false }  // played, then covered by a transparent area
+    }
+  });
+  vm.runInContext(extract('updateCellColorMetadata') + '\n' + extract('recomputeAllCellColorsAndRender'), rctx);
+  rctx.recomputeAllCellColorsAndRender();
+  assert.equal(rctx.cellState[60].visited, false);
+  assert.equal(rctx.cellState[61].visited, true);
+});
