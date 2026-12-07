@@ -6597,6 +6597,57 @@
     if (imageApplyBtn) imageApplyBtn.disabled = !cells;
   }
 
+  // Paint the sampled image onto the grid: No fade, 8 rows, then each cell's
+  // stain color set directly. Segments, totalVoiceMs and note stats are left
+  // alone, so nothing counts as played and any recompute restores played notes.
+  function applyImageToGrid() {
+    const layout = getImageTargetLayout();
+    let cells;
+    try {
+      cells = sampleImageCells(layout);
+    } catch (err) {
+      console.warn("Load Image: could not sample image", err);
+      showImageMessage(IMAGE_EGG_READ_ERROR);
+      return;
+    }
+    if (!cells) return;
+
+    if (stainHoldSelect && stainHoldSelect.value !== "unlimited") {
+      stainHoldSelect.value = "unlimited";
+      stainHoldSelect.dispatchEvent(new Event("change"));
+    }
+
+    if (layout.lowNote) {
+      lowNoteSelect.value = layout.lowNote;
+      currentSettings.lowNote = layout.lowNote;
+      currentSettings.range = String(layout.rows);
+      currentSettings.noteViewRangeLinked = true;
+      persistSettings(currentSettings);
+      rebuildAll({ forceDefaultRange: false, preserveStain: true });
+      if (rangeSelect.value !== String(layout.rows)) {
+        rangeSelect.value = String(layout.rows);
+        rangeSelect.dispatchEvent(new Event("change"));
+      }
+    }
+
+    const cols = layout.colFractions.length;
+    const now = nowMs();
+    for (let row = 0; row < layout.rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const midi = gridLowestMidiC + (layout.rows - 1 - row) * 12 + col;
+        const st = cellState[String(midi)];
+        if (!st) continue;
+        const cell = cells[row * cols + col];
+        updateCellColorMetadata(st, cell, cell.a, { markStained: true });
+        st.displayIntensity = cell.a;
+        st.lastDisplayUpdateMs = now;
+        st.visited = cell.a > 0;
+      }
+    }
+    renderHeatmap();
+    closeImageOverlay();
+  }
+
   function openNoteStatsOverlay() {
     if (!noteStatsOverlay) return;
     if (noteStatsOverlay.classList.contains("open")) return;
@@ -15315,6 +15366,10 @@
       if (imageEmojiInput) imageEmojiInput.value = btn.textContent;
       setImageSourceFromEmoji(btn.textContent);
     });
+  }
+
+  if (imageApplyBtn) {
+    imageApplyBtn.addEventListener("click", () => applyImageToGrid());
   }
 
   if (imageFitSelect) {
