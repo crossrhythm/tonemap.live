@@ -190,3 +190,38 @@ test('pixelArtImageCells is deterministic on a many-color image', () => {
   assert.deepEqual(a, b);
   assert.ok(new Set(a.map(c => `${c.r},${c.g},${c.b}`)).size <= 4);
 });
+
+// A 240x160 photo-like sample (the overlay's sampling size) with ~38k distinct colors.
+function photoLikeSample() {
+  const w = 240, h = 160, rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    rgba[i] = (x * 255) / (w - 1);
+    rgba[i + 1] = (y * 255) / (h - 1);
+    rgba[i + 2] = ((x * 7 + y * 13) % 256);
+    rgba[i + 3] = 255;
+  }
+  return { rgba, w, h };
+}
+
+test('quantizeColors splits a red/blue mix into one reddish and one bluish color', () => {
+  const input = [];
+  for (let i = 0; i < 50; i++) input.push([240 + (i % 15), i % 12, i % 9], [i % 9, i % 12, 240 + (i % 15)]);
+  const pal = ctx.quantizeColors(input, 2);
+  assert.equal(pal.length, 2);
+  assert.ok(pal.some(c => c.r > 200 && c.b < 50), JSON.stringify(pal));
+  assert.ok(pal.some(c => c.b > 200 && c.r < 50), JSON.stringify(pal));
+});
+
+test('pixel art on a photo-sized sample is fast enough for live crop dragging (< 40 ms)', () => {
+  const { rgba, w, h } = photoLikeSample();
+  // Dragging redraws repeatedly, so measure the steady state: median of 9 runs after warm-up.
+  const times = [];
+  for (let i = 0; i < 12; i++) {
+    const t0 = process.hrtime.bigint();
+    ctx.pixelArtImageCells(rgba, w, h, Array(12).fill(1), 8, 16);
+    if (i >= 3) times.push(Number(process.hrtime.bigint() - t0) / 1e6);
+  }
+  const ms = times.sort((x, y) => x - y)[4];
+  assert.ok(ms < 40, `median ${ms.toFixed(1)} ms`);
+});

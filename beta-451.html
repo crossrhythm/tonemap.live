@@ -6365,34 +6365,58 @@
       const key = (r << 16) | (g << 8) | b;
       counts.set(key, (counts.get(key) || 0) + 1);
     }
-    const distinct = [...counts.entries()]
-      .sort((x, y) => x[0] - y[0])
-      .map(([key, n]) => ({ r: (key >> 16) & 255, g: (key >> 8) & 255, b: key & 255, n }));
-    if (distinct.length <= maxColors) return distinct.map(({ r, g, b }) => ({ r, g, b }));
+    if (counts.size <= maxColors) {
+      return [...counts.keys()].sort((x, y) => x - y)
+        .map(key => ({ r: (key >> 16) & 255, g: (key >> 8) & 255, b: key & 255 }));
+    }
 
-    const boxes = [distinct];
-    while (boxes.length < maxColors) {
-      let best = -1, bestRange = -1, bestCh = "r";
-      boxes.forEach((box, i) => {
-        if (box.length < 2) return;
-        for (const ch of ["r", "g", "b"]) {
-          let lo = 255, hi = 0;
-          for (const c of box) {
-            if (c[ch] < lo) lo = c[ch];
-            if (c[ch] > hi) hi = c[ch];
-          }
-          if (hi - lo > bestRange) { bestRange = hi - lo; best = i; bestCh = ch; }
+    // Too many colors (photos have tens of thousands): pool them into 16 levels
+    // per channel, keeping each pool's exact mean, so median cut and k-means
+    // work on at most 4096 entries and crop dragging stays smooth.
+    const pools = new Map();
+    for (const [color, n] of counts) {
+      const r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      let pool = pools.get(key);
+      if (!pool) { pool = { r: 0, g: 0, b: 0, n: 0 }; pools.set(key, pool); }
+      pool.r += r * n; pool.g += g * n; pool.b += b * n; pool.n += n;
+    }
+    const pooled = [...pools.entries()]
+      .sort((x, y) => x[0] - y[0])
+      .map(([, pool]) => ({ r: pool.r / pool.n, g: pool.g / pool.n, b: pool.b / pool.n, n: pool.n }));
+
+    // Median cut: repeatedly split the box with the widest channel range at its
+    // population median. Each box's widest channel is worked out once.
+    const describe = items => {
+      let best = { items, range: -1, ch: "r" };
+      if (items.length < 2) return best;
+      for (const ch of ["r", "g", "b"]) {
+        let lo = 255, hi = 0;
+        for (let i = 0; i < items.length; i++) {
+          const v = items[i][ch];
+          if (v < lo) lo = v;
+          if (v > hi) hi = v;
         }
-      });
+        if (hi - lo > best.range) best = { items, range: hi - lo, ch };
+      }
+      return best;
+    };
+    const boxes = [describe(pooled)];
+    while (boxes.length < maxColors) {
+      let best = -1;
+      for (let i = 0; i < boxes.length; i++) {
+        if (boxes[i].items.length >= 2 && (best < 0 || boxes[i].range > boxes[best].range)) best = i;
+      }
       if (best < 0) break;
-      const box = boxes[best].slice().sort((p, q) => p[bestCh] - q[bestCh]);
+      const ch = boxes[best].ch;
+      const box = boxes[best].items.slice().sort((p, q) => p[ch] - q[ch]);
       const half = box.reduce((sum, c) => sum + c.n, 0) / 2;
       let cut = 1;
       for (let i = 0, seen = 0; i < box.length; i++) {
         seen += box[i].n;
         if (seen >= half) { cut = Math.min(box.length - 1, Math.max(1, i + 1)); break; }
       }
-      boxes.splice(best, 1, box.slice(0, cut), box.slice(cut));
+      boxes.splice(best, 1, describe(box.slice(0, cut)), describe(box.slice(cut)));
     }
 
     const meanOf = list => {
@@ -6400,15 +6424,19 @@
       for (const c of list) { r += c.r * c.n; g += c.g * c.n; b += c.b * c.n; n += c.n; }
       return { r: r / n, g: g / n, b: b / n };
     };
-    let palette = boxes.map(meanOf);
+    let palette = boxes.map(box => meanOf(box.items));
+    // A few k-means passes pull each palette color to the middle of its group.
     for (let pass = 0; pass < 4; pass++) {
       const groups = palette.map(() => []);
-      for (const c of distinct) {
+      for (let i = 0; i < pooled.length; i++) {
+        const c = pooled[i];
         let bi = 0, bd = Infinity;
-        palette.forEach((p, i) => {
-          const d = (c.r - p.r) ** 2 + (c.g - p.g) ** 2 + (c.b - p.b) ** 2;
-          if (d < bd) { bd = d; bi = i; }
-        });
+        for (let k = 0; k < palette.length; k++) {
+          const p = palette[k];
+          const dr = c.r - p.r, dg = c.g - p.g, db = c.b - p.b;
+          const d = dr * dr + dg * dg + db * db;
+          if (d < bd) { bd = d; bi = k; }
+        }
         groups[bi].push(c);
       }
       palette = palette.map((p, i) => (groups[i].length ? meanOf(groups[i]) : p));
@@ -6516,6 +6544,8 @@
     colors: 8,             // palette size for "pixel": 4 | 8 | 16
     objectUrl: null
   };
+
+  let imageCropRenderPending = false;
 
   function showImageMessage(text) {
     if (imageMessageEl) imageMessageEl.textContent = text || "";
@@ -6656,7 +6686,13 @@
       x: Math.max(0, Math.min(1, (px - r.dx) / r.dw)),
       y: Math.max(0, Math.min(1, (py - r.dy) / r.dh))
     };
-    renderImageOverlayPreview();
+    // Pointer events can arrive faster than the screen refreshes: redraw once per frame.
+    if (imageCropRenderPending) return;
+    imageCropRenderPending = true;
+    requestAnimationFrame(() => {
+      imageCropRenderPending = false;
+      renderImageOverlayPreview();
+    });
   }
 
   function renderImageOverlayPreview() {
