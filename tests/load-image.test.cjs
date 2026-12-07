@@ -8,7 +8,8 @@ const { test } = require('node:test');
 
 const TARGET = 'beta-451.html';
 const NAMES = ['computeImageDrawRect', 'mapPixelsToCells', 'averageImageCells', 'pickLowNoteForRows', 'quantizeColors', 'pixelArtImageCells',
-  'spriteHexToRgb', 'decodeSprite', 'placeCellsOnGrid', 'cellIndexAtPoint', 'collectSwatchColors'];
+  'spriteHexToRgb', 'decodeSprite', 'placeCellsOnGrid', 'cellIndexAtPoint', 'collectSwatchColors',
+  'pushUndoSnapshot', 'getSpriteGalleryLayout', 'spriteIndexAtPoint'];
 
 const source = fs.readFileSync(path.join(__dirname, '..', TARGET), 'utf8');
 const missing = [];
@@ -276,6 +277,35 @@ test('collectSwatchColors: basics first, then drawing colors by use, deduped and
   assert.deepEqual(Array.from(ctx.collectSwatchColors(cells, basics, 16), c => ({ ...c })),
     [{ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }, { r: 255, g: 0, b: 0 }, { r: 0, g: 0, b: 255 }]);
   assert.equal(ctx.collectSwatchColors(cells, basics, 3).length, 3);
+});
+
+test('pushUndoSnapshot copies the cells and drops the oldest past the cap', () => {
+  const stack = [];
+  const cells = [{ r: 1, g: 2, b: 3, a: 1 }];
+  ctx.pushUndoSnapshot(stack, cells, 3);
+  cells[0].r = 99; // later edits must not leak into the snapshot
+  assert.equal(stack[0][0].r, 1);
+  for (let i = 0; i < 5; i++) ctx.pushUndoSnapshot(stack, [{ r: 10 + i, g: 0, b: 0, a: 1 }], 3);
+  assert.equal(stack.length, 3);
+  assert.deepEqual(stack.map(s => s[0].r), [12, 13, 14]);
+});
+
+test('getSpriteGalleryLayout fits whole tiles across the width', () => {
+  const g = ctx.getSpriteGalleryLayout(8, 8, 229, 600);
+  assert.ok(g.perRow >= 10);
+  assert.ok(g.pad + g.perRow * g.slotW <= 600);
+  assert.equal(g.height, g.pad + Math.ceil(229 / g.perRow) * g.slotH);
+  const m = ctx.getSpriteGalleryLayout(12, 8, 10, 600);
+  assert.ok(m.tileW > m.tileH, 'a 12x8 sprite keeps its shape');
+});
+
+test('spriteIndexAtPoint maps clicks to sprites, -1 in gaps and past the last sprite', () => {
+  const g = ctx.getSpriteGalleryLayout(8, 8, 15, 600);
+  const at = (i) => ({ x: g.pad + (i % g.perRow) * g.slotW + g.tileW / 2, y: g.pad + Math.floor(i / g.perRow) * g.slotH + g.tileH / 2 });
+  assert.equal(ctx.spriteIndexAtPoint(at(0).x, at(0).y, g, 15), 0);
+  assert.equal(ctx.spriteIndexAtPoint(at(14).x, at(14).y, g, 15), 14);
+  assert.equal(ctx.spriteIndexAtPoint(at(15).x, at(15).y, g, 15), -1);
+  assert.equal(ctx.spriteIndexAtPoint(1, 1, g, 15), -1);
 });
 
 test('every bundled sprite has w*h pixels and valid palette indexes', () => {

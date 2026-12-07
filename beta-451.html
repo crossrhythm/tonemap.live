@@ -4280,36 +4280,9 @@
     margin-bottom: 0.6rem;
   }
 
-  .img-egg-emoji-input {
-    width: 10rem;
-    background: var(--bg-panel);
-    color: var(--text-lite);
-    border: 1px solid var(--border-dim);
-    border-radius: 0.5rem;
-    padding: 0.3rem 0.5rem;
-    font-size: 0.85rem;
-  }
-
-  .img-egg-suggestions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.2rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .img-egg-suggestions button {
-    font-size: 1.25rem;
-    line-height: 1;
-    padding: 0.25rem 0.35rem;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 0.4rem;
-    cursor: pointer;
-  }
-
-  .img-egg-suggestions button:hover,
-  .img-egg-suggestions button:focus-visible {
-    border-color: var(--border-dim);
+  .img-egg-hint {
+    font-size: 0.72rem;
+    color: var(--text-dim);
   }
 
   .img-egg-fit-row {
@@ -4319,39 +4292,82 @@
     align-items: center;
     font-size: 0.75rem;
     color: var(--ui-text-muted-strong);
-    margin-bottom: 0.75rem;
   }
 
   .img-egg-fit-row label:not(:first-child) {
     margin-left: 0.5rem;
   }
 
-  .img-egg-canvases {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    gap: 1rem;
-    align-items: start;
+  .img-egg-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.6rem;
   }
 
-  .img-egg-canvases figure {
-    margin: 0;
+  .img-egg-tabs button {
+    font-size: 0.78rem;
+    padding: 0.3rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-dim);
+    background: transparent;
+    color: var(--ui-text-muted-strong);
+    cursor: pointer;
   }
 
-  .img-egg-canvases figcaption {
-    font-size: 0.68rem;
-    color: var(--text-dim);
-    margin-bottom: 0.35rem;
+  .img-egg-tabs button[aria-selected="true"] {
+    background: var(--accent-green);
+    border-color: var(--accent-green);
+    color: #0b1220;
+    font-weight: 600;
   }
 
-  .img-egg-canvases canvas {
+  .img-egg-gallery {
+    max-height: 160px;
+    overflow-y: auto;
+    border-radius: 0.4rem;
+    border: 1px solid var(--ui-overlay-card-border);
+    margin-bottom: 0.75rem;
+  }
+
+  .img-egg-gallery[hidden],
+  .img-egg-image-panel[hidden] {
+    display: none;
+  }
+
+  #imageGalleryCanvas {
     width: 100%;
     height: auto;
     display: block;
-    border-radius: 0.4rem;
-    border: 1px solid var(--ui-overlay-card-border);
+    cursor: pointer;
+  }
+
+  .img-egg-image-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 140px;
+    gap: 0.75rem;
+    align-items: start;
+    margin-bottom: 0.75rem;
+  }
+
+  #imagePreviewCanvas {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 42vh;
+    margin: 0 auto;
   }
 
   #imageSourceCanvas {
+    width: 100%;
+    height: auto;
+  }
+
+  #imageSourceCanvas,
+  #imagePreviewCanvas {
+    display: block;
+    border-radius: 0.4rem;
+    border: 1px solid var(--ui-overlay-card-border);
     touch-action: none;
   }
 
@@ -4368,8 +4384,8 @@
   }
 
   @media (max-width: 640px) {
-    .img-egg-canvases {
-      grid-template-columns: 1fr;
+    .img-egg-image-panel {
+      grid-template-columns: minmax(0, 1fr) 96px;
     }
   }
 
@@ -5126,43 +5142,45 @@
       <button id="imageCloseBtn" class="status-close-btn" type="button" aria-label="Close load image overlay">Close ✕</button>
     </div>
     <div class="status-overlay-body scroll-fade-y" id="imageOverlayBody">
-      <div class="img-egg-sources">
-        <button id="imageChooseBtn" class="status-btn" type="button">Choose file…</button>
-        <input id="imageFileInput" type="file" accept="image/*" hidden>
-        <input id="imageEmojiInput" class="img-egg-emoji-input" type="text" placeholder="or type an emoji" aria-label="Emoji to paint" autocomplete="off" spellcheck="false">
+      <div id="imageSourceTabs" class="img-egg-tabs" role="tablist" aria-label="Start from">
+        <button type="button" role="tab" data-source="music" aria-selected="true">Music</button>
+        <button type="button" role="tab" data-source="faces" aria-selected="false">Faces</button>
+        <button type="button" role="tab" data-source="game" aria-selected="false">Game</button>
+        <button type="button" role="tab" data-source="image" aria-selected="false">Image</button>
       </div>
-      <div id="imageEmojiSuggestions" class="img-egg-suggestions" aria-label="Suggested emoji">
-        <button type="button">😀</button><button type="button">❤️</button><button type="button">🌈</button><button type="button">🎻</button><button type="button">🎹</button><button type="button">🎸</button><button type="button">🎺</button><button type="button">🎵</button><button type="button">🌻</button><button type="button">🐱</button>
+      <div id="imageGalleryPanel" class="img-egg-gallery">
+        <canvas id="imageGalleryCanvas" width="600" height="100" aria-label="Pick a picture to start from"></canvas>
       </div>
-      <div class="img-egg-fit-row">
-        <label for="imageFitSelect">Fit</label>
-        <select id="imageFitSelect">
-          <option value="stretch">Stretch</option>
-          <option value="fit">Fit</option>
-          <option value="crop">Crop to grid shape</option>
-        </select>
-        <label for="imageStyleSelect">Style</label>
-        <select id="imageStyleSelect">
-          <option value="pixel">Pixel art</option>
-          <option value="smooth">Smooth</option>
-        </select>
-        <label for="imageColorsSelect">Colors</label>
-        <select id="imageColorsSelect">
-          <option value="4">4</option>
-          <option value="8" selected>8</option>
-          <option value="16">16</option>
-        </select>
+      <div id="imageImagePanel" class="img-egg-image-panel" hidden>
+        <div>
+          <div class="img-egg-sources">
+            <button id="imageChooseBtn" class="status-btn" type="button">Choose file…</button>
+            <input id="imageFileInput" type="file" accept="image/*" hidden>
+            <span class="img-egg-hint">or drop an image anywhere here</span>
+          </div>
+          <div class="img-egg-fit-row">
+            <label for="imageFitSelect">Fit</label>
+            <select id="imageFitSelect">
+              <option value="stretch">Stretch</option>
+              <option value="fit">Fit</option>
+              <option value="crop">Crop to grid shape</option>
+            </select>
+            <label for="imageStyleSelect">Style</label>
+            <select id="imageStyleSelect">
+              <option value="pixel">Pixel art</option>
+              <option value="smooth">Smooth</option>
+            </select>
+            <label for="imageColorsSelect">Colors</label>
+            <select id="imageColorsSelect">
+              <option value="4">4</option>
+              <option value="8" selected>8</option>
+              <option value="16">16</option>
+            </select>
+          </div>
+        </div>
+        <canvas id="imageSourceCanvas" width="240" height="240" aria-label="Loaded image"></canvas>
       </div>
-      <div class="img-egg-canvases">
-        <figure>
-          <figcaption>Image (drop a file anywhere here)</figcaption>
-          <canvas id="imageSourceCanvas" width="240" height="240"></canvas>
-        </figure>
-        <figure>
-          <figcaption>Grid preview</figcaption>
-          <canvas id="imagePreviewCanvas" width="480" height="320"></canvas>
-        </figure>
-      </div>
+      <canvas id="imagePreviewCanvas" width="720" height="480" aria-label="Drawing (what Apply paints on the grid)"></canvas>
       <p id="imageMessage" class="img-egg-message" role="status"></p>
     </div>
     <div class="ns-footer">
@@ -5543,8 +5561,10 @@
   const imageApplyBtn         = document.getElementById("imageApplyBtn");
   const imageChooseBtn        = document.getElementById("imageChooseBtn");
   const imageFileInput        = document.getElementById("imageFileInput");
-  const imageEmojiInput       = document.getElementById("imageEmojiInput");
-  const imageEmojiSuggestions = document.getElementById("imageEmojiSuggestions");
+  const imageSourceTabs       = document.getElementById("imageSourceTabs");
+  const imageGalleryPanel     = document.getElementById("imageGalleryPanel");
+  const imageGalleryCanvas    = document.getElementById("imageGalleryCanvas");
+  const imageImagePanel       = document.getElementById("imageImagePanel");
   const imageFitSelect        = document.getElementById("imageFitSelect");
   const imageStyleSelect      = document.getElementById("imageStyleSelect");
   const imageColorsSelect     = document.getElementById("imageColorsSelect");
@@ -6925,6 +6945,40 @@
     return out;
   }
 
+  // Undo stack: push a copy of the cells, dropping the oldest past max.
+  function pushUndoSnapshot(stack, cells, max) {
+    stack.push(cells.map(c => ({ r: c.r, g: c.g, b: c.b, a: c.a })));
+    while (stack.length > max) stack.shift();
+    return stack;
+  }
+
+  // Sprite gallery grid: whole tiles across the canvas width, each sprite
+  // pixel drawn as a square, with a gap between tiles.
+  function getSpriteGalleryLayout(spriteW, spriteH, count, width) {
+    const pad = 6;
+    const scale = Math.max(2, Math.floor(40 / Math.max(spriteW, spriteH) * (spriteW > spriteH ? 1.25 : 1)));
+    const tileW = spriteW * scale;
+    const tileH = spriteH * scale;
+    const slotW = tileW + pad;
+    const slotH = tileH + pad;
+    const perRow = Math.max(1, Math.floor((width - pad) / slotW));
+    const height = pad + Math.ceil(count / perRow) * slotH;
+    return { pad, scale, tileW, tileH, slotW, slotH, perRow, height };
+  }
+
+  // Which sprite a point on the gallery canvas falls on; -1 in gaps or past the end.
+  function spriteIndexAtPoint(x, y, g, count) {
+    const lx = x - g.pad;
+    const ly = y - g.pad;
+    if (lx < 0 || ly < 0) return -1;
+    const col = Math.floor(lx / g.slotW);
+    const row = Math.floor(ly / g.slotH);
+    if (col >= g.perRow) return -1;
+    if (lx - col * g.slotW >= g.tileW || ly - row * g.slotH >= g.tileH) return -1;
+    const index = row * g.perRow + col;
+    return index < count ? index : -1;
+  }
+
   function openImageOverlay() {
     if (!imageOverlay) return;
     if (imageOverlay.classList.contains("open")) return;
@@ -6932,7 +6986,7 @@
     imageOverlay.setAttribute("aria-hidden", "false");
     document.addEventListener("keydown", onImageOverlayKeyDown);
     attachScrollFade(imageOverlayBodyEl);
-    renderImageOverlayPreview();
+    renderImageOverlay();
     if (imageCloseBtn) imageCloseBtn.focus();
   }
 
@@ -6953,20 +7007,25 @@
 
   const IMAGE_EGG_WANTED_ROWS = 8;
   const IMAGE_EGG_SAMPLE_WIDTH = 240;   // offscreen sampling canvas width, px
-  const IMAGE_EGG_EMOJI_SIZE = 256;     // emoji is drawn on a square canvas this size
+  const IMAGE_EGG_UNDO_MAX = 50;
   const IMAGE_EGG_READ_ERROR = "Couldn't read that image.";
   const imageEggState = {
-    source: null,          // HTMLImageElement or HTMLCanvasElement
+    source: null,          // HTMLImageElement
     srcW: 0,
     srcH: 0,
-    isEmoji: false,
     fitMode: "stretch",    // "stretch" | "fit" | "crop"
     cropCenter: { x: 0.5, y: 0.5 },
     style: "pixel",        // "pixel" | "smooth"; kept when the source changes
     colors: 8,             // palette size for "pixel": 4 | 8 | 16
     objectUrl: null
   };
-
+  // The one drawing Apply paints: cols x rows cells, row 0 = top. Kept while
+  // the page is open, so reopening the overlay shows it again.
+  const imageEggDrawing = { cols: 0, rows: 0, cells: [] };
+  const imageEggUndo = [];
+  let imageEggSource = "music";                      // "music" | "faces" | "game" | "image"
+  const imageEggPicked = { music: -1, faces: -1, game: -1 };
+  let imageGalleryLayout = null;
   let imageCropRenderPending = false;
 
   function showImageMessage(text) {
@@ -6984,6 +7043,38 @@
     const h = noteGrid?.clientHeight || 0;
     const aspect = (w > 0 && h > 0) ? w / h : 1.5; // grid hidden (e.g. Note View): assume 3:2
     return { lowNote: pick.lowNote, rows: pick.rows, colFractions, aspect };
+  }
+
+  function emptyDrawingCells(n) {
+    return Array.from({ length: n }, () => ({ r: 0, g: 0, b: 0, a: 0 }));
+  }
+
+  // A new grid shape (e.g. fewer rows available) starts a fresh, empty drawing.
+  function ensureDrawingLayout(layout) {
+    const cols = layout.colFractions.length;
+    if (imageEggDrawing.cols === cols && imageEggDrawing.rows === layout.rows) return;
+    imageEggDrawing.cols = cols;
+    imageEggDrawing.rows = layout.rows;
+    imageEggDrawing.cells = emptyDrawingCells(cols * layout.rows);
+    imageEggUndo.length = 0;
+  }
+
+  function pushDrawingUndo() {
+    pushUndoSnapshot(imageEggUndo, imageEggDrawing.cells, IMAGE_EGG_UNDO_MAX);
+  }
+
+  function setDrawingCells(cells, { undo = true } = {}) {
+    if (!cells || cells.length !== imageEggDrawing.cols * imageEggDrawing.rows) return;
+    if (undo) pushDrawingUndo();
+    imageEggDrawing.cells = cells.map(c => ({ r: c.r, g: c.g, b: c.b, a: c.a }));
+    renderDrawingCanvas();
+  }
+
+  function undoDrawing() {
+    const prev = imageEggUndo.pop();
+    if (!prev) return;
+    imageEggDrawing.cells = prev;
+    renderDrawingCanvas();
   }
 
   function sampleImageCells(layout) {
@@ -7006,16 +7097,35 @@
     return averageImageCells(data, w, h, layout.colFractions, layout.rows);
   }
 
-  function setImageSource(source, srcW, srcH, isEmoji) {
+  // Replace the drawing with the loaded image, sampled with the current Fit,
+  // Style and Colors. Returns false if there's no image or it can't be read.
+  function refillDrawingFromImage({ undo = true } = {}) {
+    if (!imageEggState.source) return false;
+    const layout = getImageTargetLayout();
+    ensureDrawingLayout(layout);
+    let cells = null;
+    try {
+      cells = sampleImageCells(layout);
+    } catch (err) {
+      console.warn("Load Image: could not sample image", err);
+      showImageMessage(IMAGE_EGG_READ_ERROR);
+      return false;
+    }
+    setDrawingCells(cells, { undo });
+    return true;
+  }
+
+  function setImageSource(source, srcW, srcH) {
     imageEggState.source = source;
     imageEggState.srcW = srcW;
     imageEggState.srcH = srcH;
-    imageEggState.isEmoji = isEmoji;
-    imageEggState.fitMode = isEmoji ? "fit" : "stretch";
+    imageEggState.fitMode = "stretch";
     imageEggState.cropCenter = { x: 0.5, y: 0.5 };
     if (imageFitSelect) imageFitSelect.value = imageEggState.fitMode;
     showImageMessage("");
-    renderImageOverlayPreview();
+    setImageEggSource("image");
+    refillDrawingFromImage();
+    renderImageSourceThumb();
   }
 
   function loadImageFile(file) {
@@ -7033,60 +7143,13 @@
       let w = img.naturalWidth;
       let h = img.naturalHeight;
       if (!w || !h) { w = 512; h = 512; } // SVG without an intrinsic size
-      setImageSource(img, w, h, false);
+      setImageSource(img, w, h);
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
       showImageMessage(IMAGE_EGG_READ_ERROR);
     };
     img.src = url;
-  }
-
-  function firstGrapheme(text) {
-    const t = String(text || "").trim();
-    if (!t) return "";
-    if (typeof Intl !== "undefined" && Intl.Segmenter) {
-      const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-      for (const part of segmenter.segment(t)) return part.segment;
-    }
-    return Array.from(t)[0] || "";
-  }
-
-  // Draws the emoji with the device's emoji font, then trims it to its visible
-  // pixels so it fills as much of the 12-column grid as possible.
-  function setImageSourceFromEmoji(text) {
-    const glyph = firstGrapheme(text);
-    if (!glyph) return;
-    const size = IMAGE_EGG_EMOJI_SIZE;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    ctx.font = `${Math.round(size * 0.85)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(glyph, size / 2, size / 2);
-    const data = ctx.getImageData(0, 0, size, size).data;
-    let minX = size, minY = size, maxX = -1, maxY = -1;
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        if (data[(y * size + x) * 4 + 3] > 8) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
-    if (maxX < 0) {
-      showImageMessage("That emoji didn't draw on this device.");
-      return;
-    }
-    const trimmed = document.createElement("canvas");
-    trimmed.width = maxX - minX + 1;
-    trimmed.height = maxY - minY + 1;
-    trimmed.getContext("2d").drawImage(canvas, -minX, -minY);
-    setImageSource(trimmed, trimmed.width, trimmed.height, true);
   }
 
   // Where the source sits inside the (square) source canvas: scaled to fit, centered.
@@ -7108,24 +7171,100 @@
       x: Math.max(0, Math.min(1, (px - r.dx) / r.dw)),
       y: Math.max(0, Math.min(1, (py - r.dy) / r.dh))
     };
-    // Pointer events can arrive faster than the screen refreshes: redraw once per frame.
+    // Pointer events can arrive faster than the screen refreshes: redraw once per
+    // frame. The drag's single undo step was pushed at pointerdown.
     if (imageCropRenderPending) return;
     imageCropRenderPending = true;
     requestAnimationFrame(() => {
       imageCropRenderPending = false;
-      renderImageOverlayPreview();
+      refillDrawingFromImage({ undo: false });
+      renderImageSourceThumb();
     });
   }
 
-  function renderImageOverlayPreview() {
-    if (!imageSourceCanvas || !imagePreviewCanvas) return;
+  function getImageEggColors() {
+    const bg = getGridBackgroundRgb();
+    return {
+      bg,
+      bgCss: `rgb(${bg.r},${bg.g},${bg.b})`,
+      isLight: (bg.r + bg.g + bg.b) / 3 > 128
+    };
+  }
+
+  function setImageEggSource(id) {
+    imageEggSource = id;
+    if (imageSourceTabs) {
+      imageSourceTabs.querySelectorAll("button[data-source]").forEach(btn => {
+        btn.setAttribute("aria-selected", btn.dataset.source === id ? "true" : "false");
+      });
+    }
+    const isImage = id === "image";
+    if (imageGalleryPanel) imageGalleryPanel.hidden = isImage;
+    if (imageImagePanel) imageImagePanel.hidden = !isImage;
+    if (isImage) renderImageSourceThumb();
+    else renderSpriteGallery(id);
+  }
+
+  function getSpritePack(id) {
+    return IMAGE_EGG_SPRITE_PACKS.find(p => p.id === id) || null;
+  }
+
+  function renderSpriteGallery(packId) {
+    const pack = getSpritePack(packId);
+    if (!imageGalleryCanvas || !pack) return;
+    const g = getSpriteGalleryLayout(pack.w, pack.h, pack.sprites.length, imageGalleryCanvas.width);
+    imageGalleryLayout = g;
+    if (imageGalleryCanvas.height !== g.height) imageGalleryCanvas.height = g.height;
+    const { bgCss, isLight } = getImageEggColors();
+    const gctx = imageGalleryCanvas.getContext("2d");
+    gctx.fillStyle = bgCss;
+    gctx.fillRect(0, 0, imageGalleryCanvas.width, g.height);
+    const colors = pack.palette.map(hex => {
+      const c = spriteHexToRgb(hex);
+      return `rgb(${c.r},${c.g},${c.b})`;
+    });
+    const CHARS = "0123456789abcdefghijklmnopqrstuvwxyz";
+    pack.sprites.forEach((sprite, i) => {
+      const x0 = g.pad + (i % g.perRow) * g.slotW;
+      const y0 = g.pad + Math.floor(i / g.perRow) * g.slotH;
+      gctx.fillStyle = isLight ? "rgba(0,0,0,0.05)" : "rgba(255,255,255,0.05)";
+      gctx.fillRect(x0, y0, g.tileW, g.tileH);
+      for (let p = 0; p < pack.w * pack.h; p++) {
+        const idx = CHARS.indexOf(sprite[p]);
+        if (idx < 0 || !colors[idx]) continue;
+        gctx.fillStyle = colors[idx];
+        gctx.fillRect(x0 + (p % pack.w) * g.scale, y0 + Math.floor(p / pack.w) * g.scale, g.scale, g.scale);
+      }
+      if (imageEggPicked[packId] === i) {
+        gctx.strokeStyle = "rgb(34,197,94)";
+        gctx.lineWidth = 2;
+        gctx.strokeRect(x0 - 2, y0 - 2, g.tileW + 4, g.tileH + 4);
+      }
+    });
+  }
+
+  function pickSpriteFromGallery(event) {
+    const pack = getSpritePack(imageEggSource);
+    if (!pack || !imageGalleryLayout || !imageGalleryCanvas) return;
+    const bounds = imageGalleryCanvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const x = (event.clientX - bounds.left) * (imageGalleryCanvas.width / bounds.width);
+    const y = (event.clientY - bounds.top) * (imageGalleryCanvas.height / bounds.height);
+    const index = spriteIndexAtPoint(x, y, imageGalleryLayout, pack.sprites.length);
+    if (index < 0) return;
+    const layout = getImageTargetLayout();
+    ensureDrawingLayout(layout);
+    const cells = decodeSprite(pack.sprites[index], pack.palette, pack.w, pack.h);
+    imageEggPicked[pack.id] = index;
+    setDrawingCells(placeCellsOnGrid(cells, pack.w, pack.h, imageEggDrawing.cols, imageEggDrawing.rows));
+    renderSpriteGallery(pack.id);
+  }
+
+  function renderImageSourceThumb() {
+    if (!imageSourceCanvas) return;
     const s = imageEggState;
     const layout = getImageTargetLayout();
-    const bg = getGridBackgroundRgb();
-    const bgCss = `rgb(${bg.r},${bg.g},${bg.b})`;
-    const isLightBg = (bg.r + bg.g + bg.b) / 3 > 128;
-
-    // Source thumbnail (+ crop box)
+    const { bgCss, isLight } = getImageEggColors();
     const sctx = imageSourceCanvas.getContext("2d");
     sctx.clearRect(0, 0, imageSourceCanvas.width, imageSourceCanvas.height);
     sctx.fillStyle = bgCss;
@@ -7149,64 +7288,65 @@
       }
       imageSourceCanvas.style.cursor = s.fitMode === "crop" ? "move" : "default";
     } else {
-      sctx.fillStyle = isLightBg ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.45)";
+      sctx.fillStyle = isLight ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.45)";
       sctx.font = "14px system-ui, sans-serif";
       sctx.textAlign = "center";
       sctx.fillText("No image yet", imageSourceCanvas.width / 2, imageSourceCanvas.height / 2);
     }
+  }
 
-    // Grid preview at the real grid's shape
+  // The drawing, at the real grid's shape. This is exactly what Apply paints.
+  function renderDrawingCanvas() {
+    if (!imagePreviewCanvas) return;
+    const layout = getImageTargetLayout();
+    ensureDrawingLayout(layout);
+    const { bg, bgCss, isLight } = getImageEggColors();
     const pw = imagePreviewCanvas.width;
     const ph = Math.max(1, Math.round(pw / layout.aspect));
     if (imagePreviewCanvas.height !== ph) imagePreviewCanvas.height = ph;
     const pctx = imagePreviewCanvas.getContext("2d");
     pctx.fillStyle = bgCss;
     pctx.fillRect(0, 0, pw, ph);
-    let cells = null;
-    try {
-      cells = sampleImageCells(layout);
-    } catch (err) {
-      console.warn("Load Image: could not sample image", err);
-      showImageMessage(IMAGE_EGG_READ_ERROR);
-    }
-    const cols = layout.colFractions.length;
+    const { cols, rows, cells } = imageEggDrawing;
     const total = layout.colFractions.reduce((sum, f) => sum + f, 0) || cols;
     const xs = [0];
     for (let c = 0; c < cols; c++) xs.push(xs[c] + (layout.colFractions[c] / total) * pw);
-    const rowH = ph / layout.rows;
-    for (let row = 0; row < layout.rows; row++) {
+    const rowH = ph / rows;
+    let hasContent = false;
+    for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        const cell = cells?.[row * cols + col];
+        const cell = cells[row * cols + col];
         if (cell && cell.a > 0) {
+          hasContent = true;
           pctx.fillStyle = `rgb(${Math.round(lerp(bg.r, cell.r, cell.a))},${Math.round(lerp(bg.g, cell.g, cell.a))},${Math.round(lerp(bg.b, cell.b, cell.a))})`;
           pctx.fillRect(xs[col], row * rowH, xs[col + 1] - xs[col], rowH);
         }
       }
     }
-    pctx.strokeStyle = isLightBg ? "rgba(0,0,0,0.15)" : "rgba(255,255,255,0.12)";
+    pctx.strokeStyle = isLight ? "rgba(0,0,0,0.15)" : "rgba(255,255,255,0.12)";
     pctx.lineWidth = 1;
     pctx.beginPath();
     for (let c = 1; c < cols; c++) { pctx.moveTo(Math.round(xs[c]) + 0.5, 0); pctx.lineTo(Math.round(xs[c]) + 0.5, ph); }
-    for (let row = 1; row < layout.rows; row++) { const y = Math.round(row * rowH) + 0.5; pctx.moveTo(0, y); pctx.lineTo(pw, y); }
+    for (let row = 1; row < rows; row++) { const y = Math.round(row * rowH) + 0.5; pctx.moveTo(0, y); pctx.lineTo(pw, y); }
     pctx.stroke();
 
-    if (imageApplyBtn) imageApplyBtn.disabled = !cells;
+    if (imageApplyBtn) imageApplyBtn.disabled = !hasContent;
   }
 
-  // Paint the sampled image onto the grid: No fade, 8 rows, then each cell's
-  // stain color set directly. Segments, totalVoiceMs and note stats are left
-  // alone, so nothing counts as played and any recompute restores played notes.
+  function renderImageOverlay() {
+    ensureDrawingLayout(getImageTargetLayout());
+    setImageEggSource(imageEggSource);
+    renderDrawingCanvas();
+  }
+
+  // Paint the drawing onto the grid: No fade, 8 rows, then each cell's stain
+  // color set directly. Segments, totalVoiceMs and note stats are left alone,
+  // so nothing counts as played and any recompute restores played notes.
   function applyImageToGrid() {
     const layout = getImageTargetLayout();
-    let cells;
-    try {
-      cells = sampleImageCells(layout);
-    } catch (err) {
-      console.warn("Load Image: could not sample image", err);
-      showImageMessage(IMAGE_EGG_READ_ERROR);
-      return;
-    }
-    if (!cells) return;
+    ensureDrawingLayout(layout);
+    const { cols, rows } = imageEggDrawing;
+    const cells = imageEggDrawing.cells.map(c => ({ ...c }));
 
     if (stainHoldSelect && stainHoldSelect.value !== "unlimited") {
       stainHoldSelect.value = "unlimited";
@@ -7216,21 +7356,20 @@
     if (layout.lowNote) {
       lowNoteSelect.value = layout.lowNote;
       currentSettings.lowNote = layout.lowNote;
-      currentSettings.range = String(layout.rows);
+      currentSettings.range = String(rows);
       currentSettings.noteViewRangeLinked = true;
       persistSettings(currentSettings);
       rebuildAll({ forceDefaultRange: false, preserveStain: true });
-      if (rangeSelect.value !== String(layout.rows)) {
-        rangeSelect.value = String(layout.rows);
+      if (rangeSelect.value !== String(rows)) {
+        rangeSelect.value = String(rows);
         rangeSelect.dispatchEvent(new Event("change"));
       }
     }
 
-    const cols = layout.colFractions.length;
     const now = nowMs();
-    for (let row = 0; row < layout.rows; row++) {
+    for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        const midi = gridLowestMidiC + (layout.rows - 1 - row) * 12 + col;
+        const midi = gridLowestMidiC + (rows - 1 - row) * 12 + col;
         const st = cellState[String(midi)];
         if (!st) continue;
         const cell = cells[row * cols + col];
@@ -15955,17 +16094,16 @@
     });
   }
 
-  if (imageEmojiInput) {
-    imageEmojiInput.addEventListener("input", () => setImageSourceFromEmoji(imageEmojiInput.value));
+  if (imageSourceTabs) {
+    imageSourceTabs.addEventListener("click", event => {
+      const btn = event.target.closest("button[data-source]");
+      if (!btn) return;
+      setImageEggSource(btn.dataset.source);
+    });
   }
 
-  if (imageEmojiSuggestions) {
-    imageEmojiSuggestions.addEventListener("click", event => {
-      const btn = event.target.closest("button");
-      if (!btn) return;
-      if (imageEmojiInput) imageEmojiInput.value = btn.textContent;
-      setImageSourceFromEmoji(btn.textContent);
-    });
+  if (imageGalleryCanvas) {
+    imageGalleryCanvas.addEventListener("click", event => pickSpriteFromGallery(event));
   }
 
   if (imageApplyBtn) {
@@ -15976,28 +16114,30 @@
     imageStyleSelect.addEventListener("change", () => {
       imageEggState.style = imageStyleSelect.value === "smooth" ? "smooth" : "pixel";
       if (imageColorsSelect) imageColorsSelect.disabled = imageEggState.style !== "pixel";
-      renderImageOverlayPreview();
+      refillDrawingFromImage();
     });
   }
 
   if (imageColorsSelect) {
     imageColorsSelect.addEventListener("change", () => {
       imageEggState.colors = parseInt(imageColorsSelect.value, 10) || 8;
-      renderImageOverlayPreview();
+      refillDrawingFromImage();
     });
   }
 
   if (imageFitSelect) {
     imageFitSelect.addEventListener("change", () => {
       imageEggState.fitMode = imageFitSelect.value;
-      renderImageOverlayPreview();
+      refillDrawingFromImage();
+      renderImageSourceThumb();
     });
   }
 
   if (imageSourceCanvas) {
     imageSourceCanvas.addEventListener("pointerdown", event => {
-      if (imageEggState.fitMode !== "crop") return;
+      if (imageEggState.fitMode !== "crop" || !imageEggState.source) return;
       imageSourceCanvas.setPointerCapture(event.pointerId);
+      pushDrawingUndo(); // the whole drag is one undo step
       setImageCropFromPointer(event);
     });
     imageSourceCanvas.addEventListener("pointermove", event => {
