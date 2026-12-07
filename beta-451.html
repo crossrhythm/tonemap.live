@@ -6090,6 +6090,96 @@
     }
   }
 
+  // ---- Load Image easter egg ----
+  // Status -> Image -> Load Image... paints a picture or an emoji straight onto
+  // the grid. Nothing is played: each cell's stain color is set directly. The
+  // three pure helpers below are tested by tests/load-image.test.cjs.
+
+  // Where to draw the source onto a destDW x destH canvas.
+  // "stretch" fills it, "fit" keeps the shape (transparent bars),
+  // "crop" takes the largest dest-shaped region around cropCenter (0-1 of source).
+  function computeImageDrawRect(srcW, srcH, destW, destH, fitMode, cropCenter) {
+    if (fitMode === "fit") {
+      const scale = Math.min(destW / srcW, destH / srcH);
+      const dw = srcW * scale;
+      const dh = srcH * scale;
+      return { sx: 0, sy: 0, sw: srcW, sh: srcH, dx: (destW - dw) / 2, dy: (destH - dh) / 2, dw, dh };
+    }
+    if (fitMode === "crop") {
+      const aspect = destW / destH;
+      let sw = srcW;
+      let sh = srcW / aspect;
+      if (sh > srcH) {
+        sh = srcH;
+        sw = srcH * aspect;
+      }
+      const cx = (cropCenter?.x ?? 0.5) * srcW;
+      const cy = (cropCenter?.y ?? 0.5) * srcH;
+      const sx = Math.max(0, Math.min(srcW - sw, cx - sw / 2));
+      const sy = Math.max(0, Math.min(srcH - sh, cy - sh / 2));
+      return { sx, sy, sw, sh, dx: 0, dy: 0, dw: destW, dh: destH };
+    }
+    return { sx: 0, sy: 0, sw: srcW, sh: srcH, dx: 0, dy: 0, dw: destW, dh: destH };
+  }
+
+  // Average RGBA pixels into rows x colFractions.length cells (row 0 = top).
+  // Colors are alpha-weighted so transparent pixels never tint a cell; a is the
+  // cell's mean coverage, 0-1. Each pixel belongs to the cell holding its center.
+  function averageImageCells(rgba, width, height, colFractions, rows) {
+    const cols = colFractions.length;
+    const total = colFractions.reduce((sum, f) => sum + f, 0) || cols;
+    const colEdges = [];
+    let acc = 0;
+    for (let c = 0; c < cols; c++) {
+      acc += colFractions[c];
+      colEdges.push((acc / total) * width);
+    }
+    const colOfX = new Array(width);
+    for (let x = 0, c = 0; x < width; x++) {
+      while (c < cols - 1 && x + 0.5 > colEdges[c]) c++;
+      colOfX[x] = c;
+    }
+    const sums = Array.from({ length: rows * cols }, () => ({ r: 0, g: 0, b: 0, a: 0, n: 0 }));
+    for (let y = 0; y < height; y++) {
+      const row = Math.min(rows - 1, Math.floor(((y + 0.5) / height) * rows));
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const a = rgba[i + 3];
+        const s = sums[row * cols + colOfX[x]];
+        s.r += rgba[i] * a;
+        s.g += rgba[i + 1] * a;
+        s.b += rgba[i + 2] * a;
+        s.a += a;
+        s.n += 1;
+      }
+    }
+    return sums.map(s => {
+      if (s.a <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+      return {
+        r: Math.round(s.r / s.a),
+        g: Math.round(s.g / s.a),
+        b: Math.round(s.b / s.a),
+        a: s.a / (255 * s.n)
+      };
+    });
+  }
+
+  // Highest low note (options ascending) that still allows wantedRows rows;
+  // otherwise the option allowing the most rows.
+  function pickLowNoteForRows(lowNoteOptions, wantedRows, getMaxRows) {
+    for (let i = lowNoteOptions.length - 1; i >= 0; i--) {
+      if (getMaxRows(lowNoteOptions[i]) >= wantedRows) {
+        return { lowNote: lowNoteOptions[i], rows: wantedRows };
+      }
+    }
+    let best = { lowNote: lowNoteOptions[0], rows: getMaxRows(lowNoteOptions[0]) };
+    for (const name of lowNoteOptions) {
+      const rows = getMaxRows(name);
+      if (rows > best.rows) best = { lowNote: name, rows };
+    }
+    return best;
+  }
+
   function openNoteStatsOverlay() {
     if (!noteStatsOverlay) return;
     if (noteStatsOverlay.classList.contains("open")) return;

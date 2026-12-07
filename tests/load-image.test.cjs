@@ -1,0 +1,97 @@
+// Load Image easter egg (beta-451.html only): pure helpers pulled out of the
+// build by regex and run in a vm, the same way tuning-harness.cjs does it.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { test } = require('node:test');
+
+const TARGET = 'beta-451.html';
+const NAMES = ['computeImageDrawRect', 'averageImageCells', 'pickLowNoteForRows'];
+
+const source = fs.readFileSync(path.join(__dirname, '..', TARGET), 'utf8');
+const missing = [];
+const code = NAMES.map(name => {
+  const match = source.match(new RegExp('^  function ' + name + '\\([^]*?^  }', 'm'));
+  if (!match) missing.push(name);
+  return match ? match[0] : '';
+}).join('\n');
+assert.equal(missing.length, 0, `${TARGET} is missing Load Image helpers: ${missing.join(', ')}`);
+const ctx = vm.createContext({});
+vm.runInContext(code, ctx);
+
+// Build RGBA pixel data from [r, g, b, a] tuples.
+const px = pixels => new Uint8ClampedArray(pixels.flat());
+const cellsOf = result => Array.from(result, c => ({ ...c }));
+const RED = [255, 0, 0, 255], GREEN = [0, 255, 0, 255], BLUE = [0, 0, 255, 255];
+
+test('stretch maps whole source to whole dest', () => {
+  assert.deepEqual({ ...ctx.computeImageDrawRect(400, 100, 120, 80, 'stretch') },
+    { sx: 0, sy: 0, sw: 400, sh: 100, dx: 0, dy: 0, dw: 120, dh: 80 });
+});
+
+test('fit letterboxes a wide image, centered', () => {
+  const r = ctx.computeImageDrawRect(400, 100, 120, 80, 'fit');
+  assert.deepEqual([r.sx, r.sy, r.sw, r.sh, r.dx, r.dw], [0, 0, 400, 100, 0, 120]);
+  assert.equal(r.dh, 30);
+  assert.equal(r.dy, 25);
+});
+
+test('fit pillarboxes a tall image, centered', () => {
+  const r = ctx.computeImageDrawRect(100, 400, 120, 80, 'fit');
+  assert.equal(r.dh, 80);
+  assert.equal(r.dw, 20);
+  assert.equal(r.dx, 50);
+  assert.equal(r.dy, 0);
+});
+
+test('crop takes the largest grid-shaped region around the center', () => {
+  const r = ctx.computeImageDrawRect(400, 400, 120, 80, 'crop', { x: 0.5, y: 0.5 });
+  assert.deepEqual([r.sw, r.sx, r.dx, r.dy, r.dw, r.dh], [400, 0, 0, 0, 120, 80]);
+  assert.ok(Math.abs(r.sh - 400 / 1.5) < 1e-9);
+  assert.ok(Math.abs(r.sy - (400 - 400 / 1.5) / 2) < 1e-9);
+});
+
+test('crop region is clamped inside the source', () => {
+  const r = ctx.computeImageDrawRect(400, 400, 120, 80, 'crop', { x: 0.5, y: 1.5 });
+  assert.ok(Math.abs(r.sy + r.sh - 400) < 1e-9);
+  const l = ctx.computeImageDrawRect(800, 100, 120, 80, 'crop', { x: -1, y: 0.5 });
+  assert.equal(l.sx, 0);
+  assert.equal(l.sh, 100);
+  assert.equal(l.sw, 150);
+});
+
+test('averageImageCells: opaque blocks average to their color, row 0 is top', () => {
+  const rgba = px([RED, RED, GREEN, GREEN, BLUE, BLUE, BLUE, BLUE]); // 4x2
+  assert.deepEqual(cellsOf(ctx.averageImageCells(rgba, 4, 2, [1, 1], 2)), [
+    { r: 255, g: 0, b: 0, a: 1 }, { r: 0, g: 255, b: 0, a: 1 },
+    { r: 0, g: 0, b: 255, a: 1 }, { r: 0, g: 0, b: 255, a: 1 }
+  ]);
+});
+
+test('averageImageCells: transparent pixels give partial a and do not tint the color', () => {
+  const half = ctx.averageImageCells(px([[255, 255, 255, 255], [0, 0, 0, 0]]), 2, 1, [1], 1);
+  assert.deepEqual(cellsOf(half), [{ r: 255, g: 255, b: 255, a: 0.5 }]);
+  const none = ctx.averageImageCells(px([[10, 20, 30, 0]]), 1, 1, [1], 1);
+  assert.deepEqual(cellsOf(none), [{ r: 0, g: 0, b: 0, a: 0 }]);
+});
+
+test('averageImageCells: unequal column fractions move the boundary', () => {
+  const cells = ctx.averageImageCells(px([RED, RED, RED, BLUE]), 4, 1, [3, 1], 1);
+  assert.deepEqual(cellsOf(cells), [{ r: 255, g: 0, b: 0, a: 1 }, { r: 0, g: 0, b: 255, a: 1 }]);
+});
+
+test('pickLowNoteForRows picks the highest option that allows the rows', () => {
+  const max = { C0: 8, C1: 8, C2: 7, C3: 6, C4: 5, C5: 4 };
+  assert.deepEqual({ ...ctx.pickLowNoteForRows(Object.keys(max), 8, n => max[n]) }, { lowNote: 'C1', rows: 8 });
+});
+
+test('pickLowNoteForRows works when rows start on A', () => {
+  const max = { A0: 8, A1: 7, A2: 6 };
+  assert.deepEqual({ ...ctx.pickLowNoteForRows(Object.keys(max), 8, n => max[n]) }, { lowNote: 'A0', rows: 8 });
+});
+
+test('pickLowNoteForRows falls back to the most rows available', () => {
+  const max = { C3: 6, C4: 5 };
+  assert.deepEqual({ ...ctx.pickLowNoteForRows(Object.keys(max), 8, n => max[n]) }, { lowNote: 'C3', rows: 6 });
+});
