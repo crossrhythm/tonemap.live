@@ -9,7 +9,7 @@ const { test } = require('node:test');
 const TARGET = 'beta-451.html';
 const NAMES = ['computeImageDrawRect', 'mapPixelsToCells', 'averageImageCells', 'pickLowNoteForRows', 'quantizeColors', 'pixelArtImageCells',
   'spriteHexToRgb', 'decodeSprite', 'placeCellsOnGrid', 'cellIndexAtPoint', 'collectSwatchColors',
-  'pushUndoSnapshot', 'getSpriteGalleryLayout', 'spriteIndexAtPoint'];
+  'pushUndoSnapshot', 'getSpriteGalleryLayout', 'spriteIndexAtPoint', 'strokeCellIndexes'];
 
 const source = fs.readFileSync(path.join(__dirname, '..', TARGET), 'utf8');
 const missing = [];
@@ -306,6 +306,18 @@ test('spriteIndexAtPoint maps clicks to sprites, -1 in gaps and past the last sp
   assert.equal(ctx.spriteIndexAtPoint(at(14).x, at(14).y, g, 15), 14);
   assert.equal(ctx.spriteIndexAtPoint(at(15).x, at(15).y, g, 15), -1);
   assert.equal(ctx.spriteIndexAtPoint(1, 1, g, 15), -1);
+});
+
+test('strokeCellIndexes fills every cell a fast drag passes over, in order, without repeats', () => {
+  const eq = Array(12).fill(1);
+  // 120 x 80 canvas, 12 x 8 cells of 10 x 10: a jump across row 0 from col 0 to col 11
+  assert.deepEqual(Array.from(ctx.strokeCellIndexes(5, 5, 115, 5, 120, 80, eq, 8)), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  // a diagonal from (0,0) to (7,7) touches each diagonal cell
+  const diag = Array.from(ctx.strokeCellIndexes(5, 5, 75, 75, 120, 80, eq, 8));
+  for (let i = 0; i < 8; i++) assert.ok(diag.includes(i * 12 + i), `cell ${i},${i}`);
+  // a single point is one cell; points outside the canvas are skipped
+  assert.deepEqual(Array.from(ctx.strokeCellIndexes(15, 25, 15, 25, 120, 80, eq, 8)), [25]); // col 1, row 2
+  assert.deepEqual(Array.from(ctx.strokeCellIndexes(-50, 5, 15, 5, 120, 80, eq, 8)), [0, 1]);
 });
 
 test('every bundled sprite has w*h pixels and valid palette indexes', () => {

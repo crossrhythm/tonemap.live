@@ -4376,6 +4376,72 @@
     outline-offset: -6px;
   }
 
+  .img-egg-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.6rem;
+    margin-bottom: 0.6rem;
+  }
+
+  .img-egg-tools,
+  .img-egg-history {
+    display: flex;
+    gap: 0.3rem;
+  }
+
+  .img-egg-history {
+    margin-left: auto;
+  }
+
+  .img-egg-tool {
+    font-size: 0.74rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--border-dim);
+    background: transparent;
+    color: var(--ui-text-muted-strong);
+    cursor: pointer;
+  }
+
+  .img-egg-tool[aria-pressed="true"] {
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+    font-weight: 600;
+  }
+
+  .img-egg-tool:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .img-egg-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .img-egg-swatch {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 0.3rem;
+    border: 1px solid var(--border-dim);
+    cursor: pointer;
+  }
+
+  .img-egg-swatch[aria-pressed="true"] {
+    outline: 2px solid var(--accent-green);
+    outline-offset: 1px;
+  }
+
+  .img-egg-add-color {
+    background: transparent;
+    color: var(--ui-text-muted-strong);
+    font-size: 0.9rem;
+    line-height: 1;
+  }
+
   .img-egg-message {
     font-size: 0.75rem;
     color: var(--warn-color);
@@ -5180,11 +5246,25 @@
         </div>
         <canvas id="imageSourceCanvas" width="240" height="240" aria-label="Loaded image"></canvas>
       </div>
+      <div class="img-egg-toolbar">
+        <div class="img-egg-tools" role="group" aria-label="Tool">
+          <button id="imageToolPencil" class="img-egg-tool" type="button" aria-pressed="true">Pencil</button>
+          <button id="imageToolEraser" class="img-egg-tool" type="button" aria-pressed="false">Eraser</button>
+          <button id="imageToolPicker" class="img-egg-tool" type="button" aria-pressed="false" title="Pick a color from the drawing (or Option/Alt-click)">Pick</button>
+        </div>
+        <div id="imageSwatches" class="img-egg-swatches" role="group" aria-label="Colors"></div>
+        <button id="imageAddColorBtn" class="img-egg-swatch img-egg-add-color" type="button" title="Add a color" aria-label="Add a color">+</button>
+        <input id="imageColorInput" class="palette-color-input" type="color" value="#22c55e" aria-label="Choose a drawing color">
+        <div class="img-egg-history">
+          <button id="imageUndoBtn" class="img-egg-tool" type="button" title="Undo (Cmd/Ctrl+Z)" disabled>Undo</button>
+          <button id="imageClearBtn" class="img-egg-tool" type="button" disabled>Clear</button>
+        </div>
+      </div>
       <canvas id="imagePreviewCanvas" width="720" height="480" aria-label="Drawing (what Apply paints on the grid)"></canvas>
       <p id="imageMessage" class="img-egg-message" role="status"></p>
     </div>
     <div class="ns-footer">
-      <span class="ns-footer-note">Sets Color Hold to No fade and the grid to 8 rows. Playing paints over the picture; Reset clears it.</span>
+      <span class="ns-footer-note">Sets Color Hold to No fade and the grid to 8 rows. Playing paints over the picture; Reset clears it.<br>Pixel art: KabGames · Kenney &amp; Morgan McGuire (CC0)</span>
       <button id="imageApplyBtn" class="status-btn" type="button" disabled>Apply</button>
     </div>
   </div>
@@ -5565,6 +5645,14 @@
   const imageGalleryPanel     = document.getElementById("imageGalleryPanel");
   const imageGalleryCanvas    = document.getElementById("imageGalleryCanvas");
   const imageImagePanel       = document.getElementById("imageImagePanel");
+  const imageToolPencil       = document.getElementById("imageToolPencil");
+  const imageToolEraser       = document.getElementById("imageToolEraser");
+  const imageToolPicker       = document.getElementById("imageToolPicker");
+  const imageSwatches         = document.getElementById("imageSwatches");
+  const imageAddColorBtn      = document.getElementById("imageAddColorBtn");
+  const imageColorInput       = document.getElementById("imageColorInput");
+  const imageUndoBtn          = document.getElementById("imageUndoBtn");
+  const imageClearBtn         = document.getElementById("imageClearBtn");
   const imageFitSelect        = document.getElementById("imageFitSelect");
   const imageStyleSelect      = document.getElementById("imageStyleSelect");
   const imageColorsSelect     = document.getElementById("imageColorsSelect");
@@ -6979,6 +7067,22 @@
     return index < count ? index : -1;
   }
 
+  // Every cell a stroke from (x0, y0) to (x1, y1) passes over, in order and
+  // without repeats, so a fast drag leaves no gaps. Points outside are skipped.
+  function strokeCellIndexes(x0, y0, x1, y1, width, height, colFractions, rows) {
+    const total = colFractions.reduce((sum, f) => sum + f, 0) || colFractions.length;
+    const minColW = (Math.min(...colFractions) / total) * width;
+    const step = Math.max(0.5, Math.min(minColW, height / rows) / 4);
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step));
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const index = cellIndexAtPoint(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, width, height, colFractions, rows);
+      if (index >= 0 && !out.includes(index)) out.push(index);
+    }
+    return out;
+  }
+
   function openImageOverlay() {
     if (!imageOverlay) return;
     if (imageOverlay.classList.contains("open")) return;
@@ -7002,6 +7106,11 @@
   function onImageOverlayKeyDown(event) {
     if (event.key === "Escape") {
       closeImageOverlay();
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && String(event.key).toLowerCase() === "z") {
+      event.preventDefault();
+      undoDrawing();
     }
   }
 
@@ -7026,6 +7135,9 @@
   let imageEggSource = "music";                      // "music" | "faces" | "game" | "image"
   const imageEggPicked = { music: -1, faces: -1, game: -1 };
   let imageGalleryLayout = null;
+  let imageEggTool = "pencil";                       // "pencil" | "eraser" | "picker"
+  let imageEggColor = null;                          // { r, g, b }; null = palette center color
+  let imageEggStroke = null;                         // { pointerId, x, y } while dragging
   let imageCropRenderPending = false;
 
   function showImageMessage(text) {
@@ -7331,11 +7443,130 @@
     pctx.stroke();
 
     if (imageApplyBtn) imageApplyBtn.disabled = !hasContent;
+    if (imageClearBtn) imageClearBtn.disabled = !hasContent;
+    if (imageUndoBtn) imageUndoBtn.disabled = imageEggUndo.length === 0;
+    if (!imageEggStroke) renderImageSwatches();
+  }
+
+  function getImageEggBasics() {
+    const pal = currentPalette || {};
+    return [{ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }, pal.sharp, pal.center, pal.flat].filter(Boolean);
+  }
+
+  function getImageEggColor() {
+    return imageEggColor || currentPalette?.center || { r: 34, g: 197, b: 94 };
+  }
+
+  function setImageEggTool(tool) {
+    imageEggTool = tool;
+    if (imageToolPencil) imageToolPencil.setAttribute("aria-pressed", tool === "pencil" ? "true" : "false");
+    if (imageToolEraser) imageToolEraser.setAttribute("aria-pressed", tool === "eraser" ? "true" : "false");
+    if (imageToolPicker) imageToolPicker.setAttribute("aria-pressed", tool === "picker" ? "true" : "false");
+    if (imagePreviewCanvas) imagePreviewCanvas.style.cursor = tool === "picker" ? "copy" : "crosshair";
+  }
+
+  function setImageEggColor(color) {
+    imageEggColor = { r: color.r, g: color.g, b: color.b };
+    if (imageEggTool !== "pencil") setImageEggTool("pencil");
+    renderImageSwatches();
+  }
+
+  // Basics, the chosen color, then the drawing's colors by use (16 at most).
+  function renderImageSwatches() {
+    if (!imageSwatches) return;
+    const current = getImageEggColor();
+    const list = collectSwatchColors(imageEggDrawing.cells, [...getImageEggBasics(), current], 16);
+    imageSwatches.textContent = "";
+    list.forEach(c => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "img-egg-swatch";
+      btn.style.backgroundColor = `rgb(${c.r},${c.g},${c.b})`;
+      btn.dataset.rgb = `${c.r},${c.g},${c.b}`;
+      btn.setAttribute("aria-label", `Color ${rgbToHex(c)}`);
+      const isCurrent = imageEggTool !== "eraser" && c.r === current.r && c.g === current.g && c.b === current.b;
+      btn.setAttribute("aria-pressed", isCurrent ? "true" : "false");
+      imageSwatches.appendChild(btn);
+    });
+  }
+
+  function drawingIndexesFromEvent(event, from) {
+    if (!imagePreviewCanvas) return [];
+    const bounds = imagePreviewCanvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return [];
+    const x = (event.clientX - bounds.left) * (imagePreviewCanvas.width / bounds.width);
+    const y = (event.clientY - bounds.top) * (imagePreviewCanvas.height / bounds.height);
+    const layout = getImageTargetLayout();
+    const start = from || { x, y };
+    return {
+      x, y,
+      indexes: strokeCellIndexes(start.x, start.y, x, y, imagePreviewCanvas.width, imagePreviewCanvas.height, layout.colFractions, imageEggDrawing.rows)
+    };
+  }
+
+  function paintDrawingCells(indexes) {
+    if (!indexes.length) return;
+    const color = getImageEggColor();
+    const cells = imageEggDrawing.cells;
+    indexes.forEach(i => {
+      if (!cells[i]) return;
+      cells[i] = imageEggTool === "eraser"
+        ? { r: 0, g: 0, b: 0, a: 0 }
+        : { r: color.r, g: color.g, b: color.b, a: 1 };
+    });
+    renderDrawingCanvas();
+  }
+
+  function sameCells(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i].r !== b[i].r || a[i].g !== b[i].g || a[i].b !== b[i].b || a[i].a !== b[i].a) return false;
+    }
+    return true;
+  }
+
+  function onDrawingPointerDown(event) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    ensureDrawingLayout(getImageTargetLayout());
+    const hit = drawingIndexesFromEvent(event);
+    if (!hit.indexes || !hit.indexes.length) return;
+    event.preventDefault();
+    if (event.altKey || imageEggTool === "picker") {
+      const cell = imageEggDrawing.cells[hit.indexes[0]];
+      if (cell && cell.a > 0) setImageEggColor(cell);
+      return;
+    }
+    pushDrawingUndo(); // the whole stroke is one undo step
+    imageEggStroke = { pointerId: event.pointerId, x: hit.x, y: hit.y };
+    try { imagePreviewCanvas.setPointerCapture(event.pointerId); } catch (_) { /* pointer already gone */ }
+    paintDrawingCells(hit.indexes);
+  }
+
+  function onDrawingPointerMove(event) {
+    if (!imageEggStroke || event.pointerId !== imageEggStroke.pointerId) return;
+    const hit = drawingIndexesFromEvent(event, imageEggStroke);
+    imageEggStroke.x = hit.x;
+    imageEggStroke.y = hit.y;
+    paintDrawingCells(hit.indexes || []);
+  }
+
+  function onDrawingPointerEnd(event) {
+    if (!imageEggStroke || event.pointerId !== imageEggStroke.pointerId) return;
+    imageEggStroke = null;
+    // A stroke that changed nothing shouldn't cost an undo step.
+    if (sameCells(imageEggUndo[imageEggUndo.length - 1], imageEggDrawing.cells)) imageEggUndo.pop();
+    renderDrawingCanvas();
+  }
+
+  function clearDrawing() {
+    if (!imageEggDrawing.cells.some(c => c.a > 0)) return;
+    setDrawingCells(emptyDrawingCells(imageEggDrawing.cols * imageEggDrawing.rows));
   }
 
   function renderImageOverlay() {
     ensureDrawingLayout(getImageTargetLayout());
     setImageEggSource(imageEggSource);
+    setImageEggTool(imageEggTool);
     renderDrawingCanvas();
   }
 
@@ -16105,6 +16336,41 @@
   if (imageGalleryCanvas) {
     imageGalleryCanvas.addEventListener("click", event => pickSpriteFromGallery(event));
   }
+
+  if (imagePreviewCanvas) {
+    imagePreviewCanvas.addEventListener("pointerdown", onDrawingPointerDown);
+    imagePreviewCanvas.addEventListener("pointermove", onDrawingPointerMove);
+    imagePreviewCanvas.addEventListener("pointerup", onDrawingPointerEnd);
+    imagePreviewCanvas.addEventListener("pointercancel", onDrawingPointerEnd);
+    imagePreviewCanvas.addEventListener("lostpointercapture", onDrawingPointerEnd);
+  }
+
+  if (imageToolPencil) imageToolPencil.addEventListener("click", () => { setImageEggTool("pencil"); renderImageSwatches(); });
+  if (imageToolEraser) imageToolEraser.addEventListener("click", () => { setImageEggTool("eraser"); renderImageSwatches(); });
+  if (imageToolPicker) imageToolPicker.addEventListener("click", () => { setImageEggTool("picker"); renderImageSwatches(); });
+
+  if (imageSwatches) {
+    imageSwatches.addEventListener("click", event => {
+      const btn = event.target.closest("button[data-rgb]");
+      if (!btn) return;
+      const [r, g, b] = btn.dataset.rgb.split(",").map(Number);
+      setImageEggColor({ r, g, b });
+    });
+  }
+
+  if (imageAddColorBtn && imageColorInput) {
+    imageAddColorBtn.addEventListener("click", () => {
+      imageColorInput.value = rgbToHex(getImageEggColor());
+      imageColorInput.focus();
+      imageColorInput.click();
+    });
+    imageColorInput.addEventListener("input", () => {
+      setImageEggColor(hexToRgb(imageColorInput.value, getImageEggColor()));
+    });
+  }
+
+  if (imageUndoBtn) imageUndoBtn.addEventListener("click", () => undoDrawing());
+  if (imageClearBtn) imageClearBtn.addEventListener("click", () => clearDrawing());
 
   if (imageApplyBtn) {
     imageApplyBtn.addEventListener("click", () => applyImageToGrid());

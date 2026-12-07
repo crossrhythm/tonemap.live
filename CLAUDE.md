@@ -142,7 +142,7 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 | Hard Mode — implemented (`HARD_DEADZONE_RATIO`, `biasHard`) | ✓ present, gated | ✓ | ✓ | ✓ |
 | Hard Mode — gated to Pro | ✓ | ✗ **beta unlock** | n/a (Pro build) | ✓ `pro.isPro` |
 | Quick Recorder + spectrum visualizer | ✗ | ✗ | ✓ | ✓ recorder, Pro-gated |
-| Load Image easter egg (Status → Image: paint a picture/emoji onto the grid; sets No fade + 8 rows) | ✗ | ✗ | ✓ (2026-12) | ✗ |
+| Load Image easter egg (Status → Image: draw on a 12×8 canvas, starting from Music/Faces/Game sprites or an image; Apply paints it onto the grid, sets No fade + 8 rows) | ✗ | ✗ | ✓ (2026-12) | ✗ |
 | Deactivation flow, `/license-info` | ✗ | ✗ | ✓ | n/a — iOS Pro is the App Store subscription only; Polar key entry removed after App Review 3.1.1 rejection (July 2026), so a web license does not unlock iOS |
 | Railsback stretch, transposition, Note View | ✓ | ✓ | ✓ | ✓ |
 | Release notes / what's new UI | ✓ | ✓ | ✓ | ✓ from 1.2 — opens by itself only after a major update; always in Options → About |
