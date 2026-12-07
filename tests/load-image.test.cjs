@@ -7,7 +7,8 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const TARGET = 'beta-451.html';
-const NAMES = ['computeImageDrawRect', 'mapPixelsToCells', 'averageImageCells', 'pickLowNoteForRows', 'quantizeColors', 'pixelArtImageCells'];
+const NAMES = ['computeImageDrawRect', 'mapPixelsToCells', 'averageImageCells', 'pickLowNoteForRows', 'quantizeColors', 'pixelArtImageCells',
+  'spriteHexToRgb', 'decodeSprite', 'placeCellsOnGrid', 'cellIndexAtPoint', 'collectSwatchColors'];
 
 const source = fs.readFileSync(path.join(__dirname, '..', TARGET), 'utf8');
 const missing = [];
@@ -17,8 +18,10 @@ const code = NAMES.map(name => {
   return match ? match[0] : '';
 }).join('\n');
 assert.equal(missing.length, 0, `${TARGET} is missing Load Image helpers: ${missing.join(', ')}`);
+const packsMatch = source.match(/^  const IMAGE_EGG_SPRITE_PACKS = Object\.freeze\(\[[^]*?^  \]\);/m);
+assert.ok(packsMatch, `${TARGET} is missing IMAGE_EGG_SPRITE_PACKS`);
 const ctx = vm.createContext({});
-vm.runInContext(code, ctx);
+vm.runInContext(code + '\n' + packsMatch[0] + '\nglobalThis.IMAGE_EGG_SPRITE_PACKS = IMAGE_EGG_SPRITE_PACKS;', ctx);
 
 // Build RGBA pixel data from [r, g, b, a] tuples.
 const px = pixels => new Uint8ClampedArray(pixels.flat());
@@ -224,4 +227,88 @@ test('pixel art on a photo-sized sample is fast enough for live crop dragging (<
   }
   const ms = times.sort((x, y) => x - y)[4];
   assert.ok(ms < 40, `median ${ms.toFixed(1)} ms`);
+});
+
+// ---- Draw mode: sprites and drawing helpers ----
+const EMPTY = { r: 0, g: 0, b: 0, a: 0 };
+
+test('decodeSprite maps palette indexes and transparency', () => {
+  assert.deepEqual(cellsOf(ctx.decodeSprite('0.1.', ['#ff0000', '#0000ff'], 2, 2)),
+    [{ r: 255, g: 0, b: 0, a: 1 }, EMPTY, { r: 0, g: 0, b: 255, a: 1 }, EMPTY]);
+});
+
+test('placeCellsOnGrid centers an 8x8 sprite on a 12x8 grid', () => {
+  const sprite = Array.from({ length: 64 }, (_, i) => (i === 0 ? { r: 1, g: 2, b: 3, a: 1 } : EMPTY));
+  const grid = cellsOf(ctx.placeCellsOnGrid(sprite, 8, 8, 12, 8));
+  assert.equal(grid.length, 96);
+  assert.deepEqual(grid[2], { r: 1, g: 2, b: 3, a: 1 });
+  assert.equal(grid.filter(c => c.a > 0).length, 1);
+});
+
+test('placeCellsOnGrid clips a sprite taller than the grid instead of wrapping', () => {
+  const sprite = Array.from({ length: 64 }, () => ({ r: 9, g: 9, b: 9, a: 1 }));
+  const grid = cellsOf(ctx.placeCellsOnGrid(sprite, 8, 8, 12, 7));
+  assert.equal(grid.length, 84);
+  assert.equal(grid.filter(c => c.a > 0).length, 8 * 7);
+  assert.deepEqual(grid[0], EMPTY);
+  assert.deepEqual(grid[2], { r: 9, g: 9, b: 9, a: 1 });
+});
+
+test('cellIndexAtPoint hits the right cell, including unequal columns', () => {
+  assert.equal(ctx.cellIndexAtPoint(5, 5, 120, 80, Array(12).fill(1), 8), 0);
+  assert.equal(ctx.cellIndexAtPoint(119, 79, 120, 80, Array(12).fill(1), 8), 95);
+  assert.equal(ctx.cellIndexAtPoint(25, 15, 120, 80, Array(12).fill(1), 8), 12 + 2);
+  // columns 3:1 over 40px wide, 1 row: x=29 is in col 0, x=31 in col 1
+  assert.equal(ctx.cellIndexAtPoint(29, 5, 40, 10, [3, 1], 1), 0);
+  assert.equal(ctx.cellIndexAtPoint(31, 5, 40, 10, [3, 1], 1), 1);
+});
+
+test('cellIndexAtPoint returns -1 outside the canvas', () => {
+  for (const [x, y] of [[-1, 5], [5, -1], [120, 5], [5, 80]]) {
+    assert.equal(ctx.cellIndexAtPoint(x, y, 120, 80, Array(12).fill(1), 8), -1);
+  }
+});
+
+test('collectSwatchColors: basics first, then drawing colors by use, deduped and capped', () => {
+  const red = { r: 255, g: 0, b: 0, a: 1 }, blue = { r: 0, g: 0, b: 255, a: 1 }, black = { r: 0, g: 0, b: 0, a: 1 };
+  const cells = [blue, red, red, EMPTY, black, red];
+  const basics = [{ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }];
+  assert.deepEqual(Array.from(ctx.collectSwatchColors(cells, basics, 16), c => ({ ...c })),
+    [{ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }, { r: 255, g: 0, b: 0 }, { r: 0, g: 0, b: 255 }]);
+  assert.equal(ctx.collectSwatchColors(cells, basics, 3).length, 3);
+});
+
+test('every bundled sprite has w*h pixels and valid palette indexes', () => {
+  const CH = '0123456789abcdefghijklmnopqrstuvwxyz';
+  const packs = ctx.IMAGE_EGG_SPRITE_PACKS;
+  assert.deepEqual(Array.from(packs, p => p.id), ['music', 'faces', 'game']);
+  for (const p of packs) {
+    assert.ok(p.sprites.length > 0, p.id);
+    for (const s of p.sprites) {
+      assert.equal(s.length, p.w * p.h, `${p.id} sprite length`);
+      for (const ch of s) if (ch !== '.') assert.ok(CH.indexOf(ch) < p.palette.length, `${p.id} index ${ch}`);
+    }
+  }
+});
+
+test(`${TARGET}: every inline script still parses (catches duplicate top-level names)`, () => {
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const re = /<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g;
+  let m, n = 0;
+  while ((m = re.exec(source))) {
+    n++;
+    if (/application\/ld\+json/.test(m[1])) continue;
+    const ext = /type="module"/.test(m[1]) ? '.mjs' : '.cjs';
+    const file = path.join(os.tmpdir(), `tonemap-script-${process.pid}-${n}${ext}`);
+    fs.writeFileSync(file, m[2]);
+    try {
+      execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
+    } catch (err) {
+      assert.fail(`inline script ${n} does not parse:\n${String(err.stderr).split('\n').slice(0, 6).join('\n')}`);
+    } finally {
+      fs.unlinkSync(file);
+    }
+  }
+  assert.ok(n > 0);
 });
