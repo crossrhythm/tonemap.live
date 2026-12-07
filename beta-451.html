@@ -4314,11 +4314,16 @@
 
   .img-egg-fit-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
     font-size: 0.75rem;
     color: var(--ui-text-muted-strong);
     margin-bottom: 0.75rem;
+  }
+
+  .img-egg-fit-row label:not(:first-child) {
+    margin-left: 0.5rem;
   }
 
   .img-egg-canvases {
@@ -5136,6 +5141,17 @@
           <option value="fit">Fit</option>
           <option value="crop">Crop to grid shape</option>
         </select>
+        <label for="imageStyleSelect">Style</label>
+        <select id="imageStyleSelect">
+          <option value="pixel">Pixel art</option>
+          <option value="smooth">Smooth</option>
+        </select>
+        <label for="imageColorsSelect">Colors</label>
+        <select id="imageColorsSelect">
+          <option value="4">4</option>
+          <option value="8" selected>8</option>
+          <option value="16">16</option>
+        </select>
       </div>
       <div class="img-egg-canvases">
         <figure>
@@ -5530,6 +5546,8 @@
   const imageEmojiInput       = document.getElementById("imageEmojiInput");
   const imageEmojiSuggestions = document.getElementById("imageEmojiSuggestions");
   const imageFitSelect        = document.getElementById("imageFitSelect");
+  const imageStyleSelect      = document.getElementById("imageStyleSelect");
+  const imageColorsSelect     = document.getElementById("imageColorsSelect");
   const imageSourceCanvas     = document.getElementById("imageSourceCanvas");
   const imagePreviewCanvas    = document.getElementById("imagePreviewCanvas");
   const imageMessageEl        = document.getElementById("imageMessage");
@@ -6494,6 +6512,8 @@
     isEmoji: false,
     fitMode: "stretch",    // "stretch" | "fit" | "crop"
     cropCenter: { x: 0.5, y: 0.5 },
+    style: "pixel",        // "pixel" | "smooth"; kept when the source changes
+    colors: 8,             // palette size for "pixel": 4 | 8 | 16
     objectUrl: null
   };
 
@@ -6528,6 +6548,9 @@
     const r = computeImageDrawRect(s.srcW, s.srcH, w, h, s.fitMode, s.cropCenter);
     ctx.drawImage(s.source, r.sx, r.sy, r.sw, r.sh, r.dx, r.dy, r.dw, r.dh);
     const data = ctx.getImageData(0, 0, w, h).data;
+    if (s.style === "pixel") {
+      return pixelArtImageCells(data, w, h, layout.colFractions, layout.rows, s.colors);
+    }
     return averageImageCells(data, w, h, layout.colFractions, layout.rows);
   }
 
@@ -15489,6 +15512,21 @@
 
   if (imageApplyBtn) {
     imageApplyBtn.addEventListener("click", () => applyImageToGrid());
+  }
+
+  if (imageStyleSelect) {
+    imageStyleSelect.addEventListener("change", () => {
+      imageEggState.style = imageStyleSelect.value === "smooth" ? "smooth" : "pixel";
+      if (imageColorsSelect) imageColorsSelect.disabled = imageEggState.style !== "pixel";
+      renderImageOverlayPreview();
+    });
+  }
+
+  if (imageColorsSelect) {
+    imageColorsSelect.addEventListener("change", () => {
+      imageEggState.colors = parseInt(imageColorsSelect.value, 10) || 8;
+      renderImageOverlayPreview();
+    });
   }
 
   if (imageFitSelect) {
