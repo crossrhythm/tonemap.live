@@ -106,3 +106,5 @@ Overlay layout details, suggestion emoji list, crop-box interaction details, res
 - **Colors:** a swatch row. Basics come first (black, white, and the current palette's sharp, center and flat), then the colors in the drawing, most-used first, up to 16 in total, then a "+" that opens the system color picker. Drawn cells are full brightness.
 - **Typed emoji are removed:** the emoji text field and suggestion row go away; the Faces tab replaces them.
 - **Footer credit:** "Pixel art: KabGames · Kenney & Morgan McGuire (CC0)". *My call.*
+
+**Update (2026-12-08, Jeremy):** Colors now offers 4 / 8 / 16 / 32 / **All**, and **All is the default**. All allows one color per cell (cols × rows, 96 on the 12×8 grid). Images with fewer colors than the limit keep them exactly, as before. Sprites were never affected by this setting; they keep their exact colors.

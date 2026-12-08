@@ -5239,8 +5239,10 @@
             <label for="imageColorsSelect">Colors</label>
             <select id="imageColorsSelect">
               <option value="4">4</option>
-              <option value="8" selected>8</option>
+              <option value="8">8</option>
               <option value="16">16</option>
+              <option value="32">32</option>
+              <option value="all" selected>All</option>
             </select>
           </div>
         </div>
@@ -6567,21 +6569,28 @@
     const pixelsIn = new Array(cellCount).fill(0);
     const opaqueIn = new Array(cellCount).fill(0);
     const nearestCache = new Map();
+    const pr = Int32Array.from(palette, c => c.r);
+    const pg = Int32Array.from(palette, c => c.g);
+    const pb = Int32Array.from(palette, c => c.b);
+    const pn = palette.length;
     for (let p = 0; p < width * height; p++) {
       const cell = cellOf[p];
       pixelsIn[cell]++;
       const i = p * 4;
       if (rgba[i + 3] < 128) continue;
       opaqueIn[cell]++;
-      const key = (rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2];
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      const key = (r << 16) | (g << 8) | b;
       let idx = nearestCache.get(key);
       if (idx === undefined) {
+        // Plain loop: with up to 96 palette colors this runs millions of times.
         let bd = Infinity;
         idx = 0;
-        palette.forEach((c, k) => {
-          const d = (rgba[i] - c.r) ** 2 + (rgba[i + 1] - c.g) ** 2 + (rgba[i + 2] - c.b) ** 2;
+        for (let k = 0; k < pn; k++) {
+          const dr = r - pr[k], dg = g - pg[k], db = b - pb[k];
+          const d = dr * dr + dg * dg + db * db;
           if (d < bd) { bd = d; idx = k; }
-        });
+        }
         nearestCache.set(key, idx);
       }
       votes[cell][idx]++;
@@ -7125,7 +7134,7 @@
     fitMode: "stretch",    // "stretch" | "fit" | "crop"
     cropCenter: { x: 0.5, y: 0.5 },
     style: "pixel",        // "pixel" | "smooth"; kept when the source changes
-    colors: 8,             // palette size for "pixel": 4 | 8 | 16
+    colors: "all",         // palette size for "pixel": 4 | 8 | 16 | 32 | "all" (one per cell)
     objectUrl: null
   };
   // The one drawing Apply paints: cols x rows cells, row 0 = top. Kept while
@@ -7207,7 +7216,8 @@
     ctx.drawImage(s.source, r.sx, r.sy, r.sw, r.sh, r.dx, r.dy, r.dw, r.dh);
     const data = ctx.getImageData(0, 0, w, h).data;
     if (s.style === "pixel") {
-      return pixelArtImageCells(data, w, h, layout.colFractions, layout.rows, s.colors);
+      const maxColors = s.colors === "all" ? layout.colFractions.length * layout.rows : s.colors;
+      return pixelArtImageCells(data, w, h, layout.colFractions, layout.rows, maxColors);
     }
     return averageImageCells(data, w, h, layout.colFractions, layout.rows);
   }
@@ -16394,7 +16404,7 @@
 
   if (imageColorsSelect) {
     imageColorsSelect.addEventListener("change", () => {
-      imageEggState.colors = parseInt(imageColorsSelect.value, 10) || 8;
+      imageEggState.colors = imageColorsSelect.value === "all" ? "all" : (parseInt(imageColorsSelect.value, 10) || "all");
       refillDrawingFromImage();
     });
   }

@@ -230,6 +230,27 @@ test('pixel art on a photo-sized sample is fast enough for live crop dragging (<
   assert.ok(ms < 40, `median ${ms.toFixed(1)} ms`);
 });
 
+test('pixel art at 96 colors (one per cell, the "All" setting) is still fast enough for crop dragging', () => {
+  const { rgba, w, h } = photoLikeSample();
+  const times = [];
+  for (let i = 0; i < 12; i++) {
+    const t0 = process.hrtime.bigint();
+    ctx.pixelArtImageCells(rgba, w, h, Array(12).fill(1), 8, 96);
+    if (i >= 3) times.push(Number(process.hrtime.bigint() - t0) / 1e6);
+  }
+  const ms = times.sort((x, y) => x - y)[4];
+  assert.ok(ms < 40, `median ${ms.toFixed(1)} ms`);
+});
+
+test('Colors offers 4, 8, 16, 32 and All, with All the default', () => {
+  const select = source.match(/<select id="imageColorsSelect">([^]*?)<\/select>/);
+  assert.ok(select, 'imageColorsSelect markup');
+  const options = [...select[1].matchAll(/<option value="([^"]+)"([^>]*)>/g)];
+  assert.deepEqual(options.map(o => o[1]), ['4', '8', '16', '32', 'all']);
+  assert.deepEqual(options.filter(o => /selected/.test(o[2])).map(o => o[1]), ['all']);
+  assert.match(source, /^    colors: "all",/m, 'imageEggState starts at "all"');
+});
+
 // ---- Draw mode: sprites and drawing helpers ----
 const EMPTY = { r: 0, g: 0, b: 0, a: 0 };
 
