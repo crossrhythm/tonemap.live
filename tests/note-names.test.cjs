@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
 
-const TARGETS = (process.env.TONEMAP_TARGETS || 'beta-451.html').split(',').map(s => s.trim()).filter(Boolean);
+const TARGETS = (process.env.TONEMAP_TARGETS || 'beta-451.html,index.html').split(',').map(s => s.trim()).filter(Boolean);
 
 const CONSTS = ['NOTE_NAMES_SHARP', 'NOTE_NAMES_FLAT_DISPLAY', 'NOTE_NAMING_CUSTOM_ID',
   'NOTE_NAME_MAX_LENGTH', 'OCTAVE_NUMBERING_MODES', 'NATURAL_PCS'];

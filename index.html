@@ -1264,7 +1264,9 @@
   }
 
   #note {
-    font-size: var(--note-font-size);
+    /* --note-fit is set only when the name is wider than the readout's own
+       space (fitNoteReadout); otherwise this is today's size. */
+    font-size: calc(var(--note-font-size) * var(--note-fit, 1));
     font-weight: 600;
     line-height: 1;
     color: var(--text-lite);
@@ -1300,11 +1302,45 @@
     min-width: 1ch;
     text-align: center;
   }
+  /* A name stays on one line (ファ, or a custom name with a space, used to
+     break in two when the slot was narrow); fitNoteReadout shrinks it instead.
+     Status text (Paused, Mic Disabled) still wraps as before. */
+  #note:not(.note-status-mode) .note-letter {
+    white-space: nowrap;
+  }
 
   .note-accidental {
     display: inline-block;
     min-width: 0.85ch;
     text-align: left;
+  }
+
+  /* Still too wide at the smallest size (fitNoteReadout also caps the width):
+     a natural gives back the space kept for a ♯/♭, then the name ends in "…"
+     (at its own end, so on the left for a right-to-left name); ♯/♭ and octave
+     stay whole. */
+  #note.note-tight .note-accidental.empty {
+    display: none;
+  }
+  #note.note-tight .note-letter {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #note.note-tight .note-accidental,
+  #note.note-tight .note-octave {
+    flex-shrink: 0;
+  }
+  #note.note-rtl.note-tight .note-letter {
+    direction: rtl;
+  }
+
+  /* Right-to-left names: the accidental sits on the left of the name, the octave stays right. */
+  #note.note-rtl .note-accidental {
+    order: -1;
+    text-align: right;
   }
 
   .note-accidental.empty {
@@ -1932,8 +1968,10 @@
 
   #optRowsStart { order: 6; }
   #optAccidentals { order: 7; }
-  #optNoteViewStyle { order: 8; }
-  #optNeedleDirection { order: 9; }
+  #optNoteNames { order: 8; }
+  #optOctaveNumbers { order: 8; }
+  #optNoteViewStyle { order: 10; }
+  #optNeedleDirection { order: 11; }
 
   /* Last row of Core Tuning. Same order as Stretch Tuning; equal orders keep
      document order, and this field comes after Stretch in the markup. */
@@ -2683,6 +2721,99 @@
       grid-template-rows: none;
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+
+  /* ---- Customize Note Names editor ---- */
+  /* Reuses the temperament editor's card, header and field rules; only the
+     12-row table, the preview line and the Delete button are its own. */
+  .note-names-rows {
+    display: grid;
+    grid-template-columns: 4.2rem minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.35rem 0.6rem;
+  }
+
+  .note-names-col-head {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+
+  .note-names-row-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-lite);
+    white-space: nowrap;
+  }
+
+  .note-names-rows input[type="text"] {
+    min-width: 0;
+    width: 100%;
+    padding: 0.28rem 0.4rem;
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--text-lite);
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border-dim) 65%, transparent);
+    border-radius: 0.35rem;
+  }
+
+  .note-names-rows input[type="text"]:focus {
+    outline: none;
+    border-color: var(--accent-green);
+  }
+
+  .note-names-rows input[type="text"].is-too-long {
+    border-color: var(--warn-color);
+    box-shadow: 0 0 0 0.15rem color-mix(in srgb, var(--warn-color) 22%, transparent);
+  }
+
+  .note-names-rows input[type="text"]::placeholder {
+    color: var(--text-dim);
+    opacity: 0.6;
+  }
+
+  .note-names-preview-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    margin-top: 0.9rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid color-mix(in srgb, var(--border-dim) 42%, transparent);
+  }
+
+  .note-names-preview-label {
+    flex: 0 0 auto;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+  }
+
+  .note-names-preview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.7rem;
+    min-width: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-lite);
+  }
+
+  /* Rendered with noteLabelHtml(), as the grid renders its labels. */
+  .note-names-preview .flat-sym {
+    font-size: 1.25em;
+    line-height: 1;
+  }
+
+  .note-names-footer {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 1rem;
+  }
+
+  /* Nothing to delete until custom names have been saved. */
+  button.overlay-action-btn.note-names-delete-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
   }
 
   .pro-modal-overlay {
@@ -3695,6 +3826,13 @@
     transition: background-color 0.1s linear;
   }
 
+  /* Set by fitGridLabels only when a label would widen its column too much or
+     the labels no longer fit the grid: every column goes back to its own share,
+     and each label is fitted to its cell. */
+  .grid-surface.labels-fitted > .grid-cell {
+    min-width: 0;
+  }
+
   .grid-cell.visited {
     color: var(--grid-text-on);
   }
@@ -3737,6 +3875,45 @@
     position: relative;
     z-index: 1;
     text-shadow: var(--grid-note-glow);
+    /* A custom name with a space stays on one line. */
+    white-space: nowrap;
+    /* --label-fit is set on a label only when it is wider than its own cell
+       (fitGridLabels), never because a neighbour is long. */
+    font-size: calc(var(--label-fit, 1) * 1em);
+  }
+
+  /* Still too wide at the smallest size: a trailing ♯/♭ moves to a second line
+     and the name is cut with "…" if it still does not fit. */
+  .grid-cell .note-label.label-stacked {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .grid-cell .note-label .note-stack {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    min-width: 0;
+  }
+
+  .grid-cell .note-label .note-base {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* Room above and below for the text glow, which overflow: hidden would
+       otherwise clip. */
+    padding: 0.1em 0;
+    margin: -0.1em 0;
+  }
+
+  .grid-cell .note-label .note-acc {
+    margin-top: 0.05em;
+  }
+
+  .grid-cell .note-label.label-stacked sup {
+    flex-shrink: 0;
   }
 
   .grid-cell .note-label sup {
@@ -4074,7 +4251,7 @@
 <body>
 
 <script>
-  window.APP_VERSION = "2.2";
+  window.APP_VERSION = "2.3";
   // If the user has the non-HttpOnly Pro flag cookie, send them straight to
   // /pro. The real HttpOnly HMAC cookie (tm_pro) isn't visible to JS, so the
   // Worker sets tm_pro_flag=1 alongside it as a client-readable hint. Worker
@@ -4442,6 +4619,41 @@
               <div class="theme-mode-item">
                 <input id="accidentalModeFlats" class="theme-mode-radio" type="radio" name="accidentalMode" value="flats" />
                 <label class="theme-mode-label" for="accidentalModeFlats"><span style="font-size:1.125em;font-weight:700;">♭</span> (flats)</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="option-field" id="optNoteNames">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamingSelect">Note Names</label>
+            <button class="info-btn" type="button" data-info-key="noteNames" aria-label="Learn about Note Names">i</button>
+          </div>
+          <div class="opt-control temperament-control">
+            <select id="noteNamingSelect"></select>
+            <button id="noteNamesCustomBtn" class="temperament-custom-btn" type="button"
+                    aria-pressed="false" aria-haspopup="dialog" title="Customize Note Names">Customize&hellip;</button>
+          </div>
+        </div>
+
+        <div class="option-field" id="optOctaveNumbers">
+          <div class="opt-label-row">
+            <label class="opt-label" for="octaveNumberingStandard">Octave numbers</label>
+            <button class="info-btn" type="button" data-info-key="octaveNumbers" aria-label="Learn about Octave numbers">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap" role="radiogroup" aria-label="Octave numbers">
+              <div class="theme-mode-item">
+                <input id="octaveNumberingStandard" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="standard" />
+                <label class="theme-mode-label" for="octaveNumberingStandard">Standard (C4)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="octaveNumberingFrench" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="french" />
+                <label class="theme-mode-label" for="octaveNumberingFrench">French (Do3)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="octaveNumberingOff" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="off" />
+                <label class="theme-mode-label" for="octaveNumberingOff">Off</label>
               </div>
             </div>
           </div>
@@ -4965,6 +5177,65 @@
   </div>
 </div>
 
+<!-- Customize Note Names: same card anatomy as Customize Temperaments. Nothing
+     here takes effect until Apply; Cancel, Escape and the backdrop discard. -->
+<div id="noteNamesEditor" class="pro-modal-overlay" aria-hidden="true">
+  <div class="pro-modal-card temp-editor-card" role="dialog" aria-modal="true" aria-labelledby="noteNamesEditorTitle">
+    <div class="pro-modal-header">
+      <span id="noteNamesEditorTitle">Customize Note Names</span>
+      <div class="temp-editor-actions">
+        <button id="noteNamesEditorCancel" class="overlay-action-btn" type="button">Cancel</button>
+        <button id="noteNamesEditorApply" class="overlay-action-btn options-apply-btn" type="button">Apply</button>
+      </div>
+    </div>
+    <div class="pro-modal-body scroll-fade-y">
+      <div class="temp-editor-load">
+        <div class="option-field">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamesStartSelect">Start from</label>
+          </div>
+          <div class="opt-control"><select id="noteNamesStartSelect"></select></div>
+        </div>
+        <div class="option-field">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamesDirLtr">Direction</label>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Direction">
+              <div class="theme-mode-item">
+                <input id="noteNamesDirLtr" class="theme-mode-radio" type="radio" name="noteNamesDirection" value="ltr" />
+                <label class="theme-mode-label" for="noteNamesDirLtr" title="Left to right">LTR</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="noteNamesDirRtl" class="theme-mode-radio" type="radio" name="noteNamesDirection" value="rtl" />
+                <label class="theme-mode-label" for="noteNamesDirRtl" title="Right to left (Hebrew)">RTL</label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="temp-editor-note">
+        Renaming a natural (C D E F G A B) renames the sharps and flats built from it,
+        unless you have edited that box yourself. Up to 5 characters per box; an empty
+        box shows the English name.
+      </p>
+      <!-- 12 rows (C to B), built once by buildNoteNamesEditorRows(). -->
+      <div id="noteNamesEditorRows" class="note-names-rows">
+        <span class="note-names-col-head" aria-hidden="true"></span>
+        <span class="note-names-col-head">Sharp spelling</span>
+        <span class="note-names-col-head">Flat spelling</span>
+      </div>
+      <div class="note-names-preview-row">
+        <span class="note-names-preview-label">Preview</span>
+        <div id="noteNamesPreview" class="note-names-preview" aria-live="polite"></div>
+      </div>
+      <div class="note-names-footer">
+        <button id="noteNamesDeleteBtn" class="overlay-action-btn note-names-delete-btn" type="button">Delete custom names</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script type="module">
   import { PitchDetector } from "https://esm.sh/pitchy@4.0.1";
 
@@ -5153,6 +5424,17 @@
   const sensitivityModeInputs = Array.from(document.querySelectorAll('input[name="sensitivityMode"]'));
   const noteViewStyleModeInputs = Array.from(document.querySelectorAll('input[name="noteViewStyleMode"]'));
   const accidentalModeInputs = Array.from(document.querySelectorAll('input[name="accidentalMode"]'));
+  const noteNamingSelect = document.getElementById("noteNamingSelect");
+  const noteNamesCustomBtn = document.getElementById("noteNamesCustomBtn");
+  const noteNamesEditor = document.getElementById("noteNamesEditor");
+  const noteNamesEditorApply = document.getElementById("noteNamesEditorApply");
+  const noteNamesEditorCancel = document.getElementById("noteNamesEditorCancel");
+  const noteNamesStartSelect = document.getElementById("noteNamesStartSelect");
+  const noteNamesDirectionInputs = Array.from(document.querySelectorAll('input[name="noteNamesDirection"]'));
+  const noteNamesEditorRows = document.getElementById("noteNamesEditorRows");
+  const noteNamesPreview = document.getElementById("noteNamesPreview");
+  const noteNamesDeleteBtn = document.getElementById("noteNamesDeleteBtn");
+  const octaveNumberingInputs = Array.from(document.querySelectorAll('input[name="octaveNumberingMode"]'));
   const needleDirectionModeInputs = Array.from(document.querySelectorAll('input[name="needleDirectionMode"]'));
   const optionsPaletteBtn = document.getElementById("optionsPaletteBtn");
   const paletteToOptionsBtn = document.getElementById("paletteToOptionsBtn");
@@ -5708,6 +5990,18 @@
         {
           title: "New Features",
           items: [
+            "Note Names: show notes as Do Re Mi (fixed Do), German (H/B), Cyrillic, Hebrew, Japanese ドレミ or Korean 도레미, or type your own with Customize Note Names. Find it in Options → Visual.",
+            "Octave numbers: Standard (C4), French (Do3, where 440 Hz is La3), or Off."
+          ]
+        }
+      ]
+    },
+    {
+      version: "2.2",
+      sections: [
+        {
+          title: "New Features",
+          items: [
             "Temperaments: Pythagorean, 1/4- and 1/6-comma meantone, Vallotti, Werckmeister III and just intonation (major, minor, 7-limit), or build your own in cents.",
             "Customize Temperaments: pick the pitch center, anchor tuning to A4 or the pitch center, and choose how the needle moves. Open it from the gear on the temperament bar or from Options.",
             "Performance Pitch (A4) now accepts decimals, such as 440.5."
@@ -5938,7 +6232,7 @@
     hRow.appendChild(octTh);
     for (let i = 0; i < numCols; i++) {
       const th = document.createElement("th");
-      th.textContent = colNames[i];
+      th.textContent = noteText(colNames[i]);
       if (i === bestColIdx) th.classList.add("ns-col-best");
       hRow.appendChild(th);
     }
@@ -5951,7 +6245,7 @@
       const tr = document.createElement("tr");
       const rowTh = document.createElement("th");
       rowTh.className = "ns-row-label";
-      rowTh.textContent = `Oct ${octave}`;
+      rowTh.textContent = `Oct ${formatOctaveNumber(octave, currentSettings.octaveNumbering, { always: true })}`;
       tr.appendChild(rowTh);
       for (let i = 0; i < numCols; i++) {
         const count = noteStats[rowStart + i] || 0;
@@ -6645,6 +6939,167 @@
     flats: buildNoteLookup([NOTE_NAMES_FLAT_ASCII, NOTE_NAMES_FLAT_DISPLAY])
   };
 
+  // Note Names: display spellings. Internals (lookups, select values) stay English.
+  const NOTE_NAMING_PRESETS = Object.freeze({
+    english: Object.freeze({ label: "English", sharps: Object.freeze([...NOTE_NAMES_SHARP]),
+      flats: Object.freeze([...NOTE_NAMES_FLAT_DISPLAY]), rtl: false }),
+    solfege: Object.freeze({ label: "Do Re Mi (fixed Do)",
+      sharps: ["Do","Do♯","Re","Re♯","Mi","Fa","Fa♯","Sol","Sol♯","La","La♯","Si"],
+      flats: ["Do","Re♭","Re","Mi♭","Mi","Fa","Sol♭","Sol","La♭","La","Si♭","Si"], rtl: false }),
+    german: Object.freeze({ label: "German (H/B)",
+      sharps: ["C","Cis","D","Dis","E","F","Fis","G","Gis","A","Ais","H"],
+      flats: ["C","Des","D","Es","E","F","Ges","G","As","A","B","H"], rtl: false }),
+    cyrillic: Object.freeze({ label: "Cyrillic",
+      sharps: ["До","До♯","Ре","Ре♯","Ми","Фа","Фа♯","Соль","Соль♯","Ля","Ля♯","Си"],
+      flats: ["До","Ре♭","Ре","Ми♭","Ми","Фа","Соль♭","Соль","Ля♭","Ля","Си♭","Си"], rtl: false }),
+    hebrew: Object.freeze({ label: "Hebrew",
+      sharps: ["דו","דו♯","רה","רה♯","מי","פה","פה♯","סול","סול♯","לה","לה♯","סי"],
+      flats: ["דו","רה♭","רה","מי♭","מי","פה","סול♭","סול","לה♭","לה","סי♭","סי"], rtl: true }),
+    japanese: Object.freeze({ label: "Japanese ドレミ",
+      sharps: ["ド","ド♯","レ","レ♯","ミ","ファ","ファ♯","ソ","ソ♯","ラ","ラ♯","シ"],
+      flats: ["ド","レ♭","レ","ミ♭","ミ","ファ","ソ♭","ソ","ラ♭","ラ","シ♭","シ"], rtl: false }),
+    korean: Object.freeze({ label: "Korean 도레미",
+      sharps: ["도","도♯","레","레♯","미","파","파♯","솔","솔♯","라","라♯","시"],
+      flats: ["도","레♭","레","미♭","미","파","솔♭","솔","라♭","라","시♭","시"], rtl: false })
+  });
+  for (const preset of Object.values(NOTE_NAMING_PRESETS)) {
+    Object.freeze(preset.sharps);
+    Object.freeze(preset.flats);
+  }
+  const NOTE_NAMING_CUSTOM_ID = "custom";
+  const NOTE_NAME_MAX_LENGTH = 5;
+  const OCTAVE_NUMBERING_MODES = ["standard", "french", "off"];
+  const NATURAL_PCS = [0, 2, 4, 5, 7, 9, 11];
+
+  function normalizeCustomNoteNames(value) {
+    if (!value || typeof value !== "object") return null;
+    if (!Array.isArray(value.sharps) || !Array.isArray(value.flats)) return null;
+    if (value.sharps.length !== 12 || value.flats.length !== 12) return null;
+    const clean = (item) => (typeof item === "string" ? item.trim().slice(0, NOTE_NAME_MAX_LENGTH) : "");
+    const sharps = value.sharps.map(clean);
+    const flats = value.flats.map(clean);
+    NATURAL_PCS.forEach((pc) => { flats[pc] = sharps[pc]; });
+    return { sharps, flats, rtl: !!value.rtl };
+  }
+
+  function getNoteNamingTable(naming, customNames) {
+    if (naming === NOTE_NAMING_CUSTOM_ID) {
+      const custom = normalizeCustomNoteNames(customNames);
+      if (custom) {
+        const english = NOTE_NAMING_PRESETS.english;
+        return {
+          sharps: custom.sharps.map((name, i) => name || english.sharps[i]),
+          flats: custom.flats.map((name, i) => name || english.flats[i]),
+          rtl: custom.rtl
+        };
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(NOTE_NAMING_PRESETS, naming)) {
+      return NOTE_NAMING_PRESETS[naming];
+    }
+    return NOTE_NAMING_PRESETS.english;
+  }
+
+  function normalizeNoteNamingSettings(settings) {
+    const source = settings || {};
+    const customNoteNames = normalizeCustomNoteNames(source.customNoteNames);
+    let noteNaming = source.noteNaming;
+    const isPreset = typeof noteNaming === "string" &&
+      Object.prototype.hasOwnProperty.call(NOTE_NAMING_PRESETS, noteNaming);
+    if (!isPreset && !(noteNaming === NOTE_NAMING_CUSTOM_ID && customNoteNames)) {
+      noteNaming = "english";
+    }
+    const octaveNumbering = OCTAVE_NUMBERING_MODES.includes(source.octaveNumbering)
+      ? source.octaveNumbering : "standard";
+    return { noteNaming, customNoteNames, octaveNumbering };
+  }
+
+  function formatOctaveNumber(octave, numbering, { always = false } = {}) {
+    if (numbering === "off" && !always) return "";
+    return String(numbering === "french" ? octave - 1 : octave);
+  }
+
+  function splitNoteName(name) {
+    const text = String(name);
+    if (text.length > 1) {
+      const last = text.charAt(text.length - 1);
+      if (last === "♯" || last === "♭" || last === "#") {
+        return { base: text.slice(0, -1), accidental: last };
+      }
+    }
+    return { base: text, accidental: "" };
+  }
+
+  function isolateRtl(text, rtl) {
+    return rtl ? "\u2067" + text + "\u2069" : text;
+  }
+
+  // stacked: the layout for a label too wide for its cell even at the smallest
+  // size. The name gets its own box (so it can end in "…") and a trailing ♯/♭
+  // goes on a second line below it.
+  function noteLabelHtml(name, octaveText, rtl, { stacked = false } = {}) {
+    const escape = (text) => String(text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;")
+      .replace(/♭/g, '<span class="flat-sym">♭</span>');
+    let html;
+    if (stacked) {
+      const { base, accidental } = splitNoteName(name);
+      const inner = '<span class="note-base">' + escape(base) + "</span>" +
+        (accidental ? '<span class="note-acc">' + escape(accidental) + "</span>" : "");
+      html = rtl
+        ? '<bdi dir="rtl" class="note-stack">' + inner + "</bdi>"
+        : '<span class="note-stack">' + inner + "</span>";
+    } else {
+      html = escape(name);
+      if (rtl) html = '<bdi dir="rtl">' + html + "</bdi>";
+    }
+    if (octaveText !== "") html += "<sup>" + octaveText + "</sup>";
+    return html;
+  }
+
+  function renameNaturalInTable(table, naturalPc, newName, handEdited) {
+    const sharps = table.sharps.slice();
+    const flats = table.flats.slice();
+    const oldName = table.sharps[naturalPc];
+    const edited = handEdited || new Set();
+    // Only boxes built from the natural follow it: an empty box is filled from
+    // the new name, a box holding the old name has it replaced, and anything
+    // else (e.g. German B, which is not built from H) is left alone. Emptying
+    // the natural empties only the boxes built from it, so they show the
+    // English names instead of a lone ♯/♭; German B stays B.
+    const rewrite = (box, accidental) => {
+      if (newName.trim() === "") return (box === "" || (oldName && box.includes(oldName))) ? "" : box;
+      if (box === "") return newName + accidental;
+      if (oldName && box.includes(oldName)) return box.replace(oldName, newName);
+      return box;
+    };
+    sharps[naturalPc] = newName;
+    flats[naturalPc] = newName;
+    const sharpPc = (naturalPc + 1) % 12;
+    const flatPc = (naturalPc + 11) % 12;
+    if (!NATURAL_PCS.includes(sharpPc) && !edited.has("s" + sharpPc)) {
+      sharps[sharpPc] = rewrite(table.sharps[sharpPc], "♯");
+    }
+    if (!NATURAL_PCS.includes(flatPc) && !edited.has("f" + flatPc)) {
+      flats[flatPc] = rewrite(table.flats[flatPc], "♭");
+    }
+    return { sharps, flats, rtl: table.rtl };
+  }
+
+  // How much one label must shrink to fit its own cell or balloon: never below
+  // floor. overflow: true means it is still too wide at floor (move a trailing
+  // ♯/♭ to a second line, then cut the name with "…"). A box with no width yet
+  // (hidden, not laid out) leaves the label at today's size.
+  function fitLabelScale(textWidth, availableWidth, floor = 0.7) {
+    if (!(textWidth > 0) || !(availableWidth > 0) || textWidth <= availableWidth) {
+      return { scale: 1, overflow: false };
+    }
+    const scale = availableWidth / textWidth;
+    if (scale >= floor) return { scale, overflow: false };
+    return { scale: floor, overflow: true };
+  }
+
   const OVERLAY_QUOTES = [
     { quote: "If I don't practice one day, I know it; two days, the critics know it; three days, the public knows it.", author: "Jascha Heifetz" },
     { quote: "Success is the sum of small efforts, repeated day in and day out.", author: "Robert Collier" },
@@ -6749,6 +7204,7 @@
   ];
 
   let accidentalMode = "sharps";
+  let activeNoteNaming = NOTE_NAMING_PRESETS.english;
 
   const STORAGE_KEY = "tonemap.live.settings";
   const QUOTE_INDEX_KEY = "tonemap.live.quoteIndex";
@@ -7085,6 +7541,9 @@
     customTemperament: null,   // 12 cent offsets, tonic-relative; null until first edited
     temperamentAnchor: "a4", // "center" | "a4" -- see getTemperamentCents(); A4 by default since 2026-10-06
     accidentalMode: "sharps",
+    noteNaming: "english",
+    customNoteNames: null,
+    octaveNumbering: "standard",
     noteViewStyle: NOTE_VIEW_STYLE_DEFAULT,
     transposition: "0",
     rowStart: "0",
@@ -7201,6 +7660,25 @@
       title: "Accidentals",
       summary: "Switches note labels between sharps and flats.",
       detail: "Match the display to your key signature."
+    },
+    noteNames: {
+      title: "Note Names",
+      summary: "Chooses how notes are written: English letters, Do Re Mi, German, Cyrillic, Hebrew, Japanese, Korean, or your own names.",
+      detail: [
+        "• Only the labels change. Pitch detection and tuning are the same in every naming.",
+        "• Do Re Mi is fixed Do: Do is always C, whatever the key.",
+        "• German: B is B♭, and H is B♮.",
+        "• Customize: type your own name for each of the 12 notes, with separate sharp and flat spellings."
+      ]
+    },
+    octaveNumbers: {
+      title: "Octave numbers",
+      summary: "Chooses how the octave number after a note is counted, or hides it.",
+      detail: [
+        "• Standard: middle C is C4 and 440 Hz is A4.",
+        "• French: middle C is Do3 and 440 Hz is La3.",
+        "• Off: notes are shown without octave numbers."
+      ]
     },
     rowStart: {
       title: "Rows start with note",
@@ -8000,7 +8478,264 @@
   }
 
   function getNoteNamesForMode(mode = accidentalMode) {
-    return mode === "flats" ? NOTE_NAMES_FLAT_DISPLAY : NOTE_NAMES_SHARP;
+    return mode === "flats" ? activeNoteNaming.flats : activeNoteNaming.sharps;
+  }
+
+  // Wraps a display name for textContent / <option> text. Plain names stay plain.
+  function noteText(name) {
+    return isolateRtl(name, activeNoteNaming.rtl);
+  }
+
+  function setNoteNaming(naming, customNames = currentSettings.customNoteNames, { skipPersist = false, skipRefresh = false } = {}) {
+    const next = normalizeNoteNamingSettings({
+      noteNaming: naming,
+      customNoteNames: customNames,
+      octaveNumbering: currentSettings.octaveNumbering
+    });
+    currentSettings.noteNaming = next.noteNaming;
+    currentSettings.customNoteNames = next.customNoteNames;
+    activeNoteNaming = getNoteNamingTable(next.noteNaming, next.customNoteNames);
+    if (!skipPersist) persistSettings(currentSettings);
+    if (!skipRefresh) refreshNoteNameDisplays();
+  }
+
+  function setOctaveNumbering(mode, { skipPersist = false, skipRefresh = false } = {}) {
+    currentSettings.octaveNumbering = OCTAVE_NUMBERING_MODES.includes(mode) ? mode : "standard";
+    if (!skipPersist) persistSettings(currentSettings);
+    if (!skipRefresh) refreshNoteNameDisplays();
+  }
+
+  // Syncs the Note Names select, its Customize button and the Octave numbers radios.
+  function updateNoteNamingUI() {
+    if (noteNamingSelect) {
+      if (!noteNamingSelect.options.length) {
+        for (const [key, preset] of Object.entries(NOTE_NAMING_PRESETS)) {
+          noteNamingSelect.add(new Option(preset.label, key));
+        }
+        noteNamingSelect.add(new Option("Custom\u2026", NOTE_NAMING_CUSTOM_ID));
+      }
+      noteNamingSelect.value = currentSettings.noteNaming;
+    }
+    if (noteNamesCustomBtn) {
+      noteNamesCustomBtn.setAttribute("aria-pressed",
+        currentSettings.noteNaming === NOTE_NAMING_CUSTOM_ID ? "true" : "false");
+    }
+    for (const input of octaveNumberingInputs) {
+      input.checked = input.value === currentSettings.octaveNumbering;
+    }
+  }
+
+  /*************
+   * CUSTOMIZE NOTE NAMES EDITOR
+   *************/
+  // Unlike the temperament editor, nothing here is live: the dialog edits a
+  // working copy, and only Apply writes it to currentSettings. The snapshot is
+  // what Cancel / Escape / the backdrop put back (which also re-syncs the Note
+  // Names select, e.g. after "Custom…" was chosen with nothing saved).
+  let noteNamesSnapshot = null;
+  let noteNamesWorking = null;
+  // Accidental boxes typed in by hand ("s<pc>" / "f<pc>"): renaming a natural
+  // leaves these alone.
+  let noteNamesHandEdited = new Set();
+  // Set on pointerdown so a text selection dragged out of the card onto the
+  // backdrop does not count as a backdrop click (and throw the edits away).
+  let noteNamesBackdropPointerDown = false;
+
+  // Copies, never the preset's own arrays: those are frozen, and writing into
+  // them throws in this (strict-mode) module.
+  function copyNoteNamesTable(table) {
+    return { sharps: [...table.sharps], flats: [...table.flats], rtl: !!table.rtl };
+  }
+
+  function isNoteNamesEditorOpen() {
+    return noteNamesEditor?.getAttribute("aria-hidden") === "false";
+  }
+
+  // The 12 rows are built once: English label (so every language shows which
+  // row is which), then a sharp-spelling box and a flat-spelling box.
+  function buildNoteNamesEditorRows() {
+    if (!noteNamesEditorRows || noteNamesEditorRows.querySelector("input")) return;
+    for (let pc = 0; pc < 12; pc++) {
+      const sharpEnglish = NOTE_NAMES_SHARP_UNICODE[pc];
+      const flatEnglish = NOTE_NAMES_FLAT_DISPLAY[pc];
+      const label = document.createElement("span");
+      label.className = "note-names-row-label";
+      label.textContent = sharpEnglish === flatEnglish ? sharpEnglish : sharpEnglish + "/" + flatEnglish;
+      noteNamesEditorRows.appendChild(label);
+      for (const [kind, english] of [["s", sharpEnglish], ["f", flatEnglish]]) {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = NOTE_NAME_MAX_LENGTH;
+        input.dir = "auto";
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        input.setAttribute("autocorrect", "off");
+        // An empty box falls back to the English name, so show that as the
+        // hint, spelled exactly as the fallback is (ASCII # for sharps).
+        input.placeholder = (kind === "s" ? NOTE_NAMING_PRESETS.english.sharps : NOTE_NAMING_PRESETS.english.flats)[pc];
+        input.dataset.kind = kind;
+        input.dataset.pc = String(pc);
+        input.setAttribute("aria-label", english + " name");
+        noteNamesEditorRows.appendChild(input);
+      }
+    }
+  }
+
+  // Start from: every preset, plus your saved names when there are some.
+  function fillNoteNamesStartSelect(hasSaved) {
+    if (!noteNamesStartSelect) return;
+    noteNamesStartSelect.innerHTML = "";
+    for (const [key, preset] of Object.entries(NOTE_NAMING_PRESETS)) {
+      noteNamesStartSelect.add(new Option(preset.label, key));
+    }
+    if (hasSaved) {
+      noteNamesStartSelect.add(new Option("Custom (saved)", NOTE_NAMING_CUSTOM_ID));
+    }
+  }
+
+  // Replaces all 24 boxes and the direction, and forgets hand edits.
+  function loadNoteNamesStart(id) {
+    const useSaved = id === NOTE_NAMING_CUSTOM_ID && !!noteNamesSnapshot?.customNoteNames;
+    const presetId = Object.prototype.hasOwnProperty.call(NOTE_NAMING_PRESETS, id) ? id : "english";
+    noteNamesWorking = copyNoteNamesTable(useSaved
+      ? noteNamesSnapshot.customNoteNames
+      : getNoteNamingTable(presetId));
+    noteNamesHandEdited = new Set();
+    if (noteNamesStartSelect) noteNamesStartSelect.value = useSaved ? NOTE_NAMING_CUSTOM_ID : presetId;
+    renderNoteNamesEditor();
+  }
+
+  // Boxes, direction and preview from the working table. The box being typed in
+  // is skipped so its caret (and any IME composition) is not disturbed.
+  function renderNoteNamesEditor() {
+    if (!noteNamesEditorRows || !noteNamesWorking) return;
+    const active = document.activeElement;
+    for (const input of noteNamesEditorRows.querySelectorAll("input[data-pc]")) {
+      const list = input.dataset.kind === "s" ? noteNamesWorking.sharps : noteNamesWorking.flats;
+      if (input !== active) input.value = list[Number(input.dataset.pc)] ?? "";
+      // A rewritten accidental can outgrow the box (e.g. a 5-letter natural plus
+      // ♯). Only the first 5 characters are saved; flag it rather than cut it,
+      // so shortening the natural again brings the ♯ back.
+      const tooLong = input.value.trim().length > NOTE_NAME_MAX_LENGTH;
+      input.classList.toggle("is-too-long", tooLong);
+      input.title = tooLong ? `Only the first ${NOTE_NAME_MAX_LENGTH} characters are kept` : "";
+    }
+    const direction = noteNamesWorking.rtl ? "rtl" : "ltr";
+    for (const input of noteNamesDirectionInputs) input.checked = input.value === direction;
+    renderNoteNamesPreview();
+  }
+
+  // The current Accidentals mode's 12 names, no octave, rendered as the grid
+  // renders them (same normalization and English fallback as Apply would give).
+  function renderNoteNamesPreview() {
+    if (!noteNamesPreview || !noteNamesWorking) return;
+    const shown = getNoteNamingTable(NOTE_NAMING_CUSTOM_ID, noteNamesWorking);
+    const names = accidentalMode === "flats" ? shown.flats : shown.sharps;
+    noteNamesPreview.innerHTML = names
+      .map((name) => "<span>" + noteLabelHtml(name, "", shown.rtl) + "</span>")
+      .join("");
+  }
+
+  function onNoteNamesBoxInput(input) {
+    const pc = Number(input.dataset.pc);
+    if (NATURAL_PCS.includes(pc)) {
+      // Fills both of the natural's boxes and renames the accidentals built
+      // from it, except boxes edited by hand.
+      noteNamesWorking = renameNaturalInTable(noteNamesWorking, pc, input.value, noteNamesHandEdited);
+    } else {
+      const kind = input.dataset.kind;
+      noteNamesHandEdited.add(kind + pc);
+      (kind === "s" ? noteNamesWorking.sharps : noteNamesWorking.flats)[pc] = input.value;
+    }
+    renderNoteNamesEditor();
+  }
+
+  function openNoteNamesEditor({ seedFrom } = {}) {
+    if (!noteNamesEditor) return;
+    buildNoteNamesEditorRows();
+    const saved = normalizeCustomNoteNames(currentSettings.customNoteNames);
+    noteNamesSnapshot = {
+      noteNaming: currentSettings.noteNaming,
+      customNoteNames: saved ? copyNoteNamesTable(saved) : null
+    };
+    fillNoteNamesStartSelect(!!saved);
+    // Your saved names come back if you have any; otherwise start from the
+    // naming that was showing (or the one passed in by the Note Names select).
+    loadNoteNamesStart(saved ? NOTE_NAMING_CUSTOM_ID : (seedFrom ?? currentSettings.noteNaming));
+    if (noteNamesDeleteBtn) noteNamesDeleteBtn.disabled = !saved;
+    noteNamesEditor.setAttribute("aria-hidden", "false");
+    document.addEventListener("keydown", onNoteNamesEditorKeyDown, true);
+  }
+
+  // apply: true saves the boxes as your custom names and switches to them.
+  // apply: false (Cancel, Escape, backdrop) restores what was there on open.
+  function closeNoteNamesEditor({ apply } = {}) {
+    if (!noteNamesEditor) return;
+    if (apply && noteNamesWorking) {
+      setNoteNaming(NOTE_NAMING_CUSTOM_ID, normalizeCustomNoteNames(noteNamesWorking));
+    } else if (noteNamesSnapshot) {
+      setNoteNaming(noteNamesSnapshot.noteNaming, noteNamesSnapshot.customNoteNames);
+    }
+    noteNamesSnapshot = null;
+    noteNamesWorking = null;
+    noteNamesHandEdited = new Set();
+    noteNamesEditor.setAttribute("aria-hidden", "true");
+    document.removeEventListener("keydown", onNoteNamesEditorKeyDown, true);
+  }
+
+  // The Options Reset keeps custom names, so this is the way to clear them.
+  function deleteCustomNoteNames() {
+    if (!confirm("Delete your custom note names?")) return;
+    currentSettings.customNoteNames = null;
+    setNoteNaming("english");
+    // The delete is the outcome: there is nothing left for Cancel to restore.
+    noteNamesSnapshot = null;
+    closeNoteNamesEditor({ apply: false });
+  }
+
+  // Capture phase, so Escape closes only this dialog and not the Options panel
+  // underneath it (whose own Escape listener is on the bubble phase).
+  function onNoteNamesEditorKeyDown(event) {
+    if (event.key !== "Escape" || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeNoteNamesEditor({ apply: false });
+  }
+
+  // Rewrites the leading key of each Transposition option in the active naming.
+  function updateTranspositionLabels() {
+    if (!transpositionSelect) return;
+    for (const opt of transpositionSelect.options) {
+      if (opt.dataset.suffix === undefined) {
+        const text = opt.textContent;
+        const sp = text.indexOf(" ");
+        opt.dataset.suffix = sp >= 0 ? text.slice(sp) : "";
+      }
+      const pc = ((Number(opt.value) % 12) + 12) % 12;
+      opt.textContent = noteText(activeNoteNaming.flats[pc]) + opt.dataset.suffix;
+    }
+  }
+
+  function refreshNoteNameDisplays() {
+    updateNoteNamingUI();
+    rebuildRowStartSelectOptions();
+    rebuildLowNoteSelectOptions();
+    rebuildPitchCenterSelectOptions();
+    updateTranspositionLabels();
+    updateTemperamentUiState();
+    updateGridLabelsForAccidentals();
+    updateNoteReadoutText();
+    // The sidebar's "Key=…" is read from the Transposition labels just rebuilt.
+    updateQuickState();
+    highlightGridCell(lastHighlightedMidi, lastHighlightedCents);
+    if (noteViewActive) {
+      renderNoteView();
+    }
+    if (noteStatsOverlay && noteStatsOverlay.classList.contains("open")) {
+      renderNoteStatsOverlay();
+    }
+    // The editor's preview follows the Accidentals mode.
+    if (isNoteNamesEditorOpen()) renderNoteNamesPreview();
   }
 
   function getNoteNameForMidi(midi, mode = accidentalMode) {
@@ -8084,17 +8819,84 @@
     attackSpeedValueEl.textContent = formatAttackSpeedText(attackMs);
   }
 
+  function gridLabelHtml(midi, { stacked = false } = {}) {
+    const octave = Math.floor(midi / 12) - 1;
+    return noteLabelHtml(getNoteNameForMidi(midi),
+      formatOctaveNumber(octave, currentSettings.octaveNumbering), activeNoteNaming.rtl, { stacked });
+  }
+
   function updateGridLabelsForAccidentals() {
     for (const midi in midiToCellEl) {
       const cell = midiToCellEl[midi];
       if (!cell) continue;
       const label = cell.querySelector(".note-label");
       if (!label) continue;
-      const midiNum = Number(midi);
-      const noteName = getNoteNameForMidi(midiNum);
-      const octave = Math.floor(midiNum / 12) - 1;
-      label.innerHTML = `${noteName.replace('♭', '<span class="flat-sym">♭</span>')}<sup>${octave}</sup>`;
+      label.classList.remove("label-stacked");
+      label.style.removeProperty("--label-fit");
+      label.innerHTML = gridLabelHtml(Number(midi));
     }
+    scheduleGridLabelFit();
+  }
+
+  // Long names fit their own cell. Every label starts at today's size. As
+  // today, a column may widen a little for a wide label: English sharps on the
+  // narrowest phone widen theirs by about a quarter, and that look is kept,
+  // because English with the standard names must look exactly as it does
+  // today (fitting every cell to an equal share would shrink English on phones).
+  // Only when a column would widen by more than GRID_COLUMN_STRETCH_LIMIT, or
+  // the grid would no longer fit, do the columns go back to their own shares
+  // (the widths the temperament gives them); then each label wider than its
+  // own cell is shrunk by itself (to no less than 0.7), and one still too wide
+  // gets the stacked layout (♯/♭ on a second line, then "…"). A long name
+  // never changes the size of any other label.
+  const GRID_COLUMN_STRETCH_LIMIT = 1.35;
+  let gridLabelFitFrame = 0;
+
+  function fitGridLabels() {
+    gridLabelFitFrame = 0;
+    if (!noteGrid) return;
+    const items = [];
+    // Writes first: every label back to today's size and layout...
+    noteGrid.classList.remove("labels-fitted");
+    for (const midi in midiToCellEl) {
+      const cell = midiToCellEl[midi];
+      const label = cell?.querySelector(".note-label");
+      if (!label) continue;
+      if (label.classList.contains("label-stacked")) {
+        label.classList.remove("label-stacked");
+        label.innerHTML = gridLabelHtml(Number(midi));
+      }
+      label.style.removeProperty("--label-fit");
+      items.push({ midi: Number(midi), cell, label });
+    }
+    // ...then the reads, so layout is computed once per step. A hidden grid
+    // (Note View) has no width; it is refitted when it is shown again.
+    const gridWidth = noteGrid.clientWidth;
+    if (!gridWidth) return;
+    const weights = getGridColumnWidths(gridLowestMidiC ?? 0);
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+    const stretched = items.some(({ midi, cell }) => {
+      const col = (((midi - (gridLowestMidiC ?? 0)) % 12) + 12) % 12;
+      return cell.offsetWidth > GRID_COLUMN_STRETCH_LIMIT * gridWidth * weights[col] / totalWeight;
+    });
+    if (!stretched && noteGrid.scrollWidth <= gridWidth + 1) return;
+    noteGrid.classList.add("labels-fitted");
+    for (const item of items) {
+      item.fit = fitLabelScale(item.label.getBoundingClientRect().width, item.cell.clientWidth);
+    }
+    // ...then the writes for the few labels that do not fit.
+    for (const { midi, label, fit } of items) {
+      if (fit.scale < 1) label.style.setProperty("--label-fit", String(Math.floor(fit.scale * 1000) / 1000));
+      if (fit.overflow) {
+        label.classList.add("label-stacked");
+        label.innerHTML = gridLabelHtml(midi, { stacked: true });
+      }
+    }
+  }
+
+  function scheduleGridLabelFit() {
+    if (gridLabelFitFrame) return;
+    gridLabelFitFrame = requestAnimationFrame(fitGridLabels);
   }
 
   function updateNoteReadoutText() {
@@ -8113,6 +8915,7 @@
         noteOctaveEl.classList.add("note-status");
       }
       noteEl?.classList.add("note-status-mode");
+      fitNoteReadout();
       return;
     }
 
@@ -8131,6 +8934,7 @@
         noteOctaveEl.classList.add("note-status");
       }
       noteEl?.classList.add("note-status-mode");
+      fitNoteReadout();
       return;
     }
 
@@ -8141,8 +8945,8 @@
     if (lastDisplayedMidi != null) {
       const noteName = getNoteNameForMidi(lastDisplayedMidi);
       const octave = Math.floor(lastDisplayedMidi / 12) - 1;
-      const letter = noteName.charAt(0) || "";
-      const accidental = noteName.slice(1) || "";
+      const { base: letter, accidental } = splitNoteName(noteName);
+      noteEl?.classList.toggle("note-rtl", activeNoteNaming.rtl);
 
       if (noteLetterEl) noteLetterEl.textContent = letter || "";
       if (noteAccidentalEl) {
@@ -8150,7 +8954,7 @@
         noteAccidentalEl.classList.toggle("empty", accidental === "");
         noteAccidentalEl.setAttribute("aria-hidden", accidental ? "false" : "true");
       }
-      if (noteOctaveEl) noteOctaveEl.textContent = `${octave}`;
+      if (noteOctaveEl) noteOctaveEl.textContent = formatOctaveNumber(octave, currentSettings.octaveNumbering);
     } else {
       if (noteLetterEl) {
         noteLetterEl.textContent = "";
@@ -8165,6 +8969,88 @@
         noteOctaveEl.textContent = "";
         noteOctaveEl.classList.remove("note-status");
       }
+    }
+    fitNoteReadout();
+  }
+
+  // The active-note readout fits its own space the way a grid label fits its
+  // cell: today's size unless the name is wider than its own space
+  // (noteReadoutRoom); then
+  // only the readout shrinks (to no less than READOUT_FIT_FLOOR), and past
+  // that the name ends in "…". Status text (Paused, Mic Disabled) is never
+  // touched. Layout is read only when the text changes, or (force) when the
+  // slot is resized.
+  let noteReadoutFitKey = "";
+  // Where the readout's row ends (no button beside it), it may still overhang
+  // by 1 px into the panel's padding, where nothing is cut or covered: today
+  // Ре4 (Cyrillic) is 0.8 px wider than its slot at 1280 px and looks whole.
+  const NOTE_READOUT_EDGE_OVERHANG_PX = 1;
+  // Lower than the grid's 0.7: the readout is the app's largest text, so at half
+  // size it is still big, and every preset name then shows whole at every width.
+  const READOUT_FIT_FLOOR = 0.5;
+
+  // The readout's own space: centred on its slot, as wide as it can be without
+  // reaching the buttons beside it (or more than 1 px past the end of its
+  // row). Today a readout may be wider than its slot and spread into the gap
+  // before the buttons (English G♯ on a 320 px phone does), and that is kept.
+  // Exact (fractional) widths: rounded ones can be most of a pixel too generous.
+  function noteReadoutRoom() {
+    const slotRect = pitchBlockFixedSlot.getBoundingClientRect();
+    const row = pitchBlockFixedSlot.parentElement;
+    const rowRect = row ? row.getBoundingClientRect() : slotRect;
+    let leftBound = rowRect.left - NOTE_READOUT_EDGE_OVERHANG_PX;
+    let rightBound = rowRect.right + NOTE_READOUT_EDGE_OVERHANG_PX;
+    for (const sibling of row ? row.children : []) {
+      if (sibling === pitchBlockFixedSlot) continue;
+      const r = sibling.getBoundingClientRect();
+      // Only a visible neighbour on the readout's own line counts.
+      if (r.width === 0 || r.bottom <= slotRect.top || r.top >= slotRect.bottom) continue;
+      if (r.right <= slotRect.left + 0.5) leftBound = Math.max(leftBound, r.right);
+      else if (r.left >= slotRect.right - 0.5) rightBound = Math.min(rightBound, r.left);
+    }
+    const centre = slotRect.left + slotRect.width / 2;
+    return 2 * Math.max(0, Math.min(centre - leftBound, rightBound - centre));
+  }
+
+  // What the fit depends on: the readout's text and classes, leaving out the
+  // note-tight class the fit itself adds (else the "…" case would never match
+  // and would redo layout every frame).
+  function noteReadoutFitKeyNow() {
+    const classes = [...noteEl.classList].filter((name) => name !== "note-tight");
+    return classes.join(" ") + "|" + noteEl.textContent;
+  }
+
+  function fitNoteReadout({ force = false } = {}) {
+    if (!noteEl || !pitchBlockFixedSlot) return;
+    const key = noteReadoutFitKeyNow();
+    if (!force && key === noteReadoutFitKey) return;
+    noteReadoutFitKey = key;
+    noteEl.classList.remove("note-tight");
+    noteEl.style.removeProperty("--note-fit");
+    noteEl.style.removeProperty("max-width");
+    if (noteEl.classList.contains("note-status-mode") || !noteLetterEl?.textContent) return;
+    const room = noteReadoutRoom();
+    const fit = fitLabelScale(noteEl.getBoundingClientRect().width, room, READOUT_FIT_FLOOR);
+    let scale = Math.floor(fit.scale * 1000) / 1000;
+    if (scale < 1) noteEl.style.setProperty("--note-fit", String(scale));
+    if (scale < 1 && !fit.overflow) {
+      // Glyph widths don't scale exactly with the font size, so a scaled name
+      // can come out a fraction of a pixel too wide: measure once more and
+      // shrink by the remainder (still no smaller than READOUT_FIT_FLOOR).
+      const scaledWidth = noteEl.getBoundingClientRect().width;
+      if (scaledWidth > room) {
+        scale = Math.floor(scale * (room / scaledWidth) * 1000) / 1000;
+        if (scale < READOUT_FIT_FLOOR) {
+          scale = READOUT_FIT_FLOOR;
+          fit.overflow = true;
+        }
+        noteEl.style.setProperty("--note-fit", String(scale));
+      }
+    }
+    if (fit.overflow) {
+      // The readout's box is sized by its content, so cap it for the "…".
+      noteEl.classList.add("note-tight");
+      noteEl.style.maxWidth = `${Math.max(0, room)}px`;
     }
   }
 
@@ -8310,7 +9196,12 @@
     if (transpositionSelect) {
       const opt = transpositionSelect.options[transpositionSelect.selectedIndex] || null;
       const text = opt ? opt.textContent : "";
-      keyText = text ? text.split(" ")[0] : keyText;
+      if (text) {
+        const suffix = opt.dataset.suffix;
+        // Keeps the right-to-left isolate around a Hebrew name, so its ♯/♭
+        // stays on the left of the name.
+        keyText = suffix !== undefined ? text.slice(0, text.length - suffix.length) : text.split(" ")[0];
+      }
       keyText = `Key=${keyText.replace(/\s+/g,"")}`;
     }
     let modeText = "Medium Mode";
@@ -8556,6 +9447,16 @@
     applyEffectiveMicGain();
     updateMicGainAutoBadge();
 
+    const namingNorm = normalizeNoteNamingSettings(settings);
+    if (settings.noteNaming !== namingNorm.noteNaming ||
+        settings.octaveNumbering !== namingNorm.octaveNumbering ||
+        JSON.stringify(settings.customNoteNames ?? null) !== JSON.stringify(namingNorm.customNoteNames)) {
+      needsPersist = true;
+    }
+    // The setAccidentalMode call below refreshes every note-name display once.
+    setNoteNaming(namingNorm.noteNaming, namingNorm.customNoteNames, { skipPersist: true, skipRefresh: true });
+    setOctaveNumbering(namingNorm.octaveNumbering, { skipPersist: true, skipRefresh: true });
+
     const originalAccidental = settings.accidentalMode;
     const accidentalVal = originalAccidental === "flats" ? "flats" : "sharps";
     if (originalAccidental !== accidentalVal) needsPersist = true;
@@ -8790,17 +9691,8 @@
     accidentalMode = nextMode;
     currentSettings.accidentalMode = nextMode;
     if (!skipPersist) persistSettings(currentSettings);
-    rebuildRowStartSelectOptions();
-    rebuildLowNoteSelectOptions();
-    rebuildPitchCenterSelectOptions();
-    updateTemperamentUiState();
     updateAccidentalToggleUI();
-    updateGridLabelsForAccidentals();
-    updateNoteReadoutText();
-    highlightGridCell(lastHighlightedMidi, lastHighlightedCents);
-    if (noteViewActive) {
-      renderNoteView();
-    }
+    refreshNoteNameDisplays();
   }
 
   /**********************
@@ -9104,6 +9996,17 @@
     return `${writtenName} (concert ${names[concertPc]})`;
   }
 
+  // getPitchCenterLabel for display: only the note names are isolated, so with
+  // a right-to-left naming "(concert …)" keeps its left-to-right order.
+  function getPitchCenterDisplayLabel(pc = getPitchCenterPc()) {
+    const names = getNoteNamesForMode(accidentalMode);
+    const writtenName = noteText(names[pc] ?? "C");
+    const offset = getTransposeOffset();
+    if (!offset) return writtenName;
+    const concertPc = ((pc + offset) % 12 + 12) % 12;
+    return `${writtenName} (concert ${noteText(names[concertPc])})`;
+  }
+
   function rebuildPitchCenterSelectOptions(selectedPc = getPitchCenterPc()) {
     const value = String(((selectedPc % 12) + 12) % 12);
     for (const sel of [tempEditorCenterSelect, bannerPitchCenterSelect]) {
@@ -9113,7 +10016,7 @@
       for (const pc of [8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9]) {
         const opt = document.createElement("option");
         opt.value = String(pc);
-        opt.textContent = getPitchCenterLabel(pc);
+        opt.textContent = getPitchCenterDisplayLabel(pc);
         sel.appendChild(opt);
       }
       sel.value = value;
@@ -9243,7 +10146,7 @@
       tempEditorCenterSelect.value = centerPc;
     }
     if (tempEditorCenterName) {
-      tempEditorCenterName.textContent = getPitchCenterLabel();
+      tempEditorCenterName.textContent = getPitchCenterDisplayLabel();
     }
     if (tempEditorA4) {
       tempEditorA4.textContent = `A4=${currentSettings?.a4 ?? A4 ?? 440}`;
@@ -9260,7 +10163,7 @@
     const centerPc = getPitchCenterPc();
     const degrees = getActiveTemperamentDegrees();
     const aDegreeCents = degrees[((9 - centerPc) % 12 + 12) % 12] ?? 0;
-    const centerName = `${(getNoteNamesForMode(accidentalMode)[centerPc] ?? "")}4`;
+    const centerName = noteText(getNoteNamesForMode(accidentalMode)[centerPc] ?? "") + formatOctaveNumber(4, currentSettings.octaveNumbering);
     const centerEqualHz = a4Hz * Math.pow(2, (60 + centerPc - 69) / 12);
     const hz = v => `${v.toFixed(2)} Hz`;
     const rows = currentSettings?.temperamentAnchor === "a4"
@@ -9316,7 +10219,7 @@
 
       const note = document.createElement("span");
       note.className = "temp-row-note";
-      note.textContent = names[pc] ?? "";
+      note.textContent = noteText(names[pc] ?? "");
 
       const deg = document.createElement("span");
       deg.className = "temp-row-degree";
@@ -9625,7 +10528,7 @@
       if (tempId === "equal") {
         dbgTemperament.textContent = "Equal Temperament";
       } else {
-        dbgTemperament.textContent = `${getTemperamentLabel()} (center ${getPitchCenterLabel()})`;
+        dbgTemperament.textContent = `${getTemperamentLabel()} (center ${getPitchCenterDisplayLabel()})`;
       }
     }
 
@@ -9751,7 +10654,7 @@
     for (const idx of [8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9]) {
       const opt = document.createElement("option");
       opt.value = String(idx);
-      opt.textContent = names[idx];
+      opt.textContent = noteText(names[idx]);
       rowStartSelect.appendChild(opt);
     }
     const chosen = rowStartSelect.querySelector(`option[value="${prevVal}"]`) ? prevVal : String(selectedIdx);
@@ -9774,7 +10677,7 @@
       if (midiVal > maxTopMidi) break;
       const opt = document.createElement("option");
       opt.value = `${valueBase}${oct}`;
-      opt.textContent = `${displayBase}${oct}`;
+      opt.textContent = noteText(displayBase) + formatOctaveNumber(oct, currentSettings.octaveNumbering, { always: true });
       lowNoteSelect.appendChild(opt);
     }
     let chosen = prevVal;
@@ -9869,6 +10772,8 @@
     if (!noteGrid) return;
     const widths = getGridColumnWidths(gridLowestMidiC ?? 0);
     noteGrid.style.gridTemplateColumns = widths.map(w => `${w.toFixed(4)}fr`).join(" ");
+    // Columns can change width without the grid changing size.
+    scheduleGridLabelFit();
   }
 
   function buildGrid({ preserveStain = true } = {}) {
@@ -9912,8 +10817,6 @@
     for (let rowStartMidi of rowsReversed) {
       for (let i = 0; i < 12; i++) {
         const midiVal = rowStartMidi + i;
-        const noteName = getNoteNameForMidi(midiVal);
-        const octave   = Math.floor(midiVal / 12) - 1;
 
         const cell = document.createElement("div");
         cell.className = "grid-cell";
@@ -9921,7 +10824,7 @@
 
         const label = document.createElement("span");
         label.className = "note-label";
-        label.innerHTML = `${noteName.replace('♭', '<span class="flat-sym">♭</span>')}<sup>${octave}</sup>`;
+        label.innerHTML = gridLabelHtml(midiVal);
         cell.appendChild(label);
 
         const indicator = document.createElement("div");
@@ -9937,6 +10840,7 @@
     }
 
     cellState = nextCellState;
+    scheduleGridLabelFit();
     markNoteViewDataDirty();
     recalcNoteViewPaintState();
 
@@ -10767,6 +11671,28 @@
     }, { passive: true });
   }
 
+  // The readout's space changes with the window and the sidebar layout. Only a
+  // width change matters (fitting changes the readout's own height).
+  if (pitchBlockFixedSlot && typeof ResizeObserver !== "undefined") {
+    let lastSlotWidth = -1;
+    new ResizeObserver(() => {
+      const width = pitchBlockFixedSlot.getBoundingClientRect().width;
+      if (width === lastSlotWidth) return;
+      lastSlotWidth = width;
+      fitNoteReadout({ force: true });
+    }).observe(pitchBlockFixedSlot);
+  } else {
+    window.addEventListener("resize", () => fitNoteReadout({ force: true }), { passive: true });
+  }
+
+  // Window resize, Mini UI, the sidebar, and the grid coming back from Note
+  // View all change the cells' widths: refit the labels.
+  if (noteGrid && typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => scheduleGridLabelFit()).observe(noteGrid);
+  } else {
+    window.addEventListener("resize", () => scheduleGridLabelFit(), { passive: true });
+  }
+
   if (noteViewContainer && typeof ResizeObserver !== "undefined") {
     const noteViewResizeObserver = new ResizeObserver(() => {
       scheduleNoteViewResizeRender();
@@ -10824,6 +11750,21 @@
     }
 
     return maxX + rightMargin;
+  }
+
+  // Note View names fit their own balloon or ribbon the way grid labels fit
+  // their cells (fitLabelScale): shrink by itself to no less than 0.7, then cut
+  // the name with "…" (at least one character is kept). measure(scale, text)
+  // gives the drawn width of the label with that name text at that scale.
+  function fitNoteViewName(text, availableWidth, measure) {
+    const fit = fitLabelScale(measure(1, text), availableWidth);
+    const chars = Array.from(text);
+    if (!fit.overflow || chars.length <= 1) return { scale: fit.scale, text };
+    for (let n = chars.length - 1; n > 1; n--) {
+      const cut = chars.slice(0, n).join("") + "\u2026";
+      if (measure(fit.scale, cut) <= availableWidth) return { scale: fit.scale, text: cut };
+    }
+    return { scale: fit.scale, text: chars[0] + "\u2026" };
   }
 
   function renderRibbonsNotes(ctx, mergedNotes, params) {
@@ -11039,17 +11980,29 @@
       ctx.shadowOffsetY = 0;
 
       const noteName = getNoteNameForMidi(midi, accidentalMode);
-      const fontSize = Math.round(balloonRadius * 0.8);
-      ctx.font = `bold ${fontSize}px sans-serif`;
+      const baseFontSize = Math.round(balloonRadius * 0.8);
+      ctx.font = `bold ${baseFontSize}px sans-serif`;
 
       // Check for accidentals (sharp or flat) and render as two lines
-      const hasFlat = noteName.includes("♭");
-      const hasSharp = noteName.includes("♯") || noteName.includes("#");
-      if (hasFlat || hasSharp) {
-        const letter = noteName.charAt(0);
-        const accidental = hasFlat ? "♭" : "♯";
+      const prevDirection = ctx.direction;
+      ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
+      const { base: rawLetter, accidental: rawAccidental } = splitNoteName(noteName);
+      // The accidental has its own line, so only the name must fit the ribbon,
+      // inside its 2 px border. A short ribbon always allows 0.8 radius, the
+      // width of the shortest ribbon: room for any one English letter, so
+      // English names are never shrunk.
+      const nameRoom = Math.max(ribbonWidth - 4, ribbonWidth * 0.8, balloonRadius * 0.8);
+      const fitted = fitNoteViewName(rawAccidental ? rawLetter : noteName, nameRoom, (scale, text) => {
+        ctx.font = `bold ${baseFontSize * scale}px sans-serif`;
+        return ctx.measureText(text).width;
+      });
+      const fontSize = baseFontSize * fitted.scale;
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      if (rawAccidental) {
+        const letter = fitted.text;
+        const accidental = rawAccidental === "♭" ? "♭" : "♯";
         const lineSpacing = fontSize * 0.9;
-        const accidentalSize = Math.round(balloonRadius * 0.68);
+        const accidentalSize = Math.round(balloonRadius * 0.68) * fitted.scale;
 
         // Draw letter on top line
         ctx.font = `bold ${fontSize}px sans-serif`;
@@ -11060,8 +12013,9 @@
         ctx.fillText(accidental, ribbonCenterX, yPos + lineSpacing / 2 + fontSize * 0.12);
       } else {
         // No accidental - single line centered
-        ctx.fillText(noteName, ribbonCenterX, yPos);
+        ctx.fillText(fitted.text, ribbonCenterX, yPos);
       }
+      ctx.direction = prevDirection;
 
       // Reset shadow for border drawing
       ctx.shadowColor = "transparent";
@@ -11284,19 +12238,58 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
 
-        ctx.font = `bold ${Math.round(balloonRadius * 0.8)}px sans-serif`;
+        const nameFontSize = Math.round(balloonRadius * 0.8);
+        const flatFontSize = Math.round(balloonRadius * 0.72);
         const noteName = getNoteNameForMidi(midi, accidentalMode);
-        if (noteName.includes("♭")) {
-          const parts = noteName.split("♭");
-          const letter = parts[0] ?? "";
-          const accidental = "♭";
-          const accidentalSize = Math.round(balloonRadius * 0.72);
-          ctx.fillText(letter, xPos - accidentalSize * 0.2, yPos - balloonRadius * 0.1 + 4);
-          ctx.font = `bold ${accidentalSize}px sans-serif`;
-          ctx.fillText(accidental, xPos + accidentalSize * 0.35, yPos - balloonRadius * 0.1 + 4);
+        const prevDirection = ctx.direction;
+        ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
+        const { base: letter, accidental } = splitNoteName(noteName);
+        const nameY = yPos - balloonRadius * 0.1 + 4;
+        const isFlat = accidental === "♭";
+        // Flats sit beside the name. A one-letter English name (none is wider
+        // than 0.8 em) keeps the old, tucked-in spacing; a wider name and its
+        // flat are set side by side by their inked shapes (the ♭ glyph has wide
+        // margins), a small gap apart, centred together.
+        const layoutName = (scale, text) => {
+          ctx.font = `bold ${nameFontSize * scale}px sans-serif`;
+          if (!isFlat) return { width: ctx.measureText(text + accidental).width };
+          const nameMetrics = ctx.measureText(text);
+          const nameWidth = nameMetrics.width;
+          ctx.font = `bold ${flatFontSize * scale}px sans-serif`;
+          const flatMetrics = ctx.measureText(accidental);
+          const flatWidth = flatMetrics.width;
+          if (nameWidth > nameFontSize * scale * 0.8) {
+            const gap = nameFontSize * scale * 0.2;
+            const width = nameMetrics.actualBoundingBoxLeft + nameMetrics.actualBoundingBoxRight + gap +
+              flatMetrics.actualBoundingBoxLeft + flatMetrics.actualBoundingBoxRight;
+            const nameOffset = -width / 2 + nameMetrics.actualBoundingBoxLeft;
+            const flatOffset = nameOffset + nameMetrics.actualBoundingBoxRight + gap + flatMetrics.actualBoundingBoxLeft;
+            return { width, nameOffset, flatOffset };
+          }
+          const nameOffset = -flatFontSize * scale * 0.2;
+          const flatOffset = flatFontSize * scale * 0.35;
+          const left = Math.min(nameOffset - nameWidth / 2, flatOffset - flatWidth / 2);
+          const right = Math.max(nameOffset + nameWidth / 2, flatOffset + flatWidth / 2);
+          return { width: right - left, nameOffset, flatOffset };
+        };
+        // About the inner width of the balloon where the name sits; a short
+        // note's balloon is narrow, so never count it as less than 1.8 radii.
+        const nameRoom = Math.max(1.8 * balloonRadius, 1.7 * horizontalRadius);
+        const fitted = fitNoteViewName(letter, nameRoom,
+          (scale, text) => layoutName(scale, text).width);
+        if (isFlat) {
+          // Right-to-left names put the flat on the left.
+          const side = activeNoteNaming.rtl ? -1 : 1;
+          const { nameOffset, flatOffset } = layoutName(fitted.scale, fitted.text);
+          ctx.font = `bold ${nameFontSize * fitted.scale}px sans-serif`;
+          ctx.fillText(fitted.text, xPos + side * nameOffset, nameY);
+          ctx.font = `bold ${flatFontSize * fitted.scale}px sans-serif`;
+          ctx.fillText(accidental, xPos + side * flatOffset, nameY);
         } else {
-          ctx.fillText(noteName, xPos, yPos - balloonRadius * 0.1 + 4);
+          ctx.font = `bold ${nameFontSize * fitted.scale}px sans-serif`;
+          ctx.fillText(fitted.text + accidental, xPos, nameY);
         }
+        ctx.direction = prevDirection;
 
         ctx.font = `${Math.round(balloonRadius * 0.45)}px sans-serif`;
         const durSecRaw = durMs / 1000;
@@ -13732,6 +14725,69 @@
     });
   }
 
+  if (noteNamingSelect) {
+    noteNamingSelect.addEventListener("change", () => {
+      const value = noteNamingSelect.value;
+      if (value === NOTE_NAMING_CUSTOM_ID && !currentSettings.customNoteNames) {
+        // The editor decides whether Custom sticks; keep showing the previous naming until it does.
+        const previous = currentSettings.noteNaming;
+        updateNoteNamingUI();
+        openNoteNamesEditor({ seedFrom: previous });
+      } else {
+        setNoteNaming(value);
+      }
+    });
+  }
+  if (noteNamesCustomBtn) {
+    noteNamesCustomBtn.addEventListener("click", () => openNoteNamesEditor());
+  }
+
+  if (noteNamesEditorRows) {
+    noteNamesEditorRows.addEventListener("input", event => {
+      if (!noteNamesWorking || !event.target?.matches?.("input[data-pc]")) return;
+      onNoteNamesBoxInput(event.target);
+    });
+  }
+  if (noteNamesStartSelect) {
+    noteNamesStartSelect.addEventListener("change", () => {
+      if (noteNamesWorking) loadNoteNamesStart(noteNamesStartSelect.value);
+    });
+  }
+  for (const input of noteNamesDirectionInputs) {
+    input.addEventListener("change", () => {
+      if (!input.checked || !noteNamesWorking) return;
+      noteNamesWorking.rtl = input.value === "rtl";
+      renderNoteNamesPreview();
+    });
+  }
+  if (noteNamesEditorApply) {
+    noteNamesEditorApply.addEventListener("click", () => closeNoteNamesEditor({ apply: true }));
+  }
+  // Cancel, Escape and a backdrop click all discard; Apply is the only way to keep edits.
+  if (noteNamesEditorCancel) {
+    noteNamesEditorCancel.addEventListener("click", () => closeNoteNamesEditor({ apply: false }));
+  }
+  if (noteNamesEditor) {
+    noteNamesEditor.addEventListener("pointerdown", event => {
+      noteNamesBackdropPointerDown = event.target === noteNamesEditor;
+    });
+    noteNamesEditor.addEventListener("click", event => {
+      if (event.target === noteNamesEditor && noteNamesBackdropPointerDown) {
+        closeNoteNamesEditor({ apply: false });
+      }
+      noteNamesBackdropPointerDown = false;
+    });
+  }
+  if (noteNamesDeleteBtn) {
+    noteNamesDeleteBtn.addEventListener("click", deleteCustomNoteNames);
+  }
+  for (const input of octaveNumberingInputs) {
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      setOctaveNumbering(input.value);
+    });
+  }
+
   if (needleDirSelect) {
     needleDirSelect.addEventListener("change", () => {
       currentSettings.needleDirection = needleDirSelect.value === "vertical" ? "vertical" : "horizontal";
@@ -13753,9 +14809,11 @@
     resetSettingsBtn.addEventListener("click", () => {
       const preservedUiTheme = normalizeUiThemeSetting(currentSettings.uiTheme);
       const preservedPalette = normalizePalette(currentPalette);
+      const keptNaming = normalizeNoteNamingSettings(currentSettings);
       currentSettings = defaultSettingsWithAttackSpeed();
       currentSettings.uiTheme = preservedUiTheme;
       currentSettings.colorPalette = preservedPalette;
+      Object.assign(currentSettings, keptNaming);
       persistSettings(currentSettings);
       applySettingsToUI(currentSettings);
       recomputeAllCellColorsAndRender();

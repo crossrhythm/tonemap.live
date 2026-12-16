@@ -146,6 +146,7 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 | Quick Recorder + spectrum visualizer | ✗ | ✗ | ✓ | ✓ recorder, Pro-gated |
 | Deactivation flow, `/license-info` | ✗ | ✗ | ✓ | n/a — iOS Pro is the App Store subscription only; Polar key entry removed after App Review 3.1.1 rejection (July 2026), so a web license does not unlock iOS |
 | Railsback stretch, transposition, Note View | ✓ | ✓ | ✓ | ✓ |
+| Note Names (presets, Custom editor, RTL) and Octave numbers | ✓ | ✗ | ✓ | ✗ |
 | Release notes / what's new UI | ✓ | ✓ | ✓ | ✓ from 1.2 — opens by itself only after a major update; always in Options → About |
 | Pro upgrade modal | ✓ | ✓ | ✗ (nothing to upsell) | ✓ `ProUpgradeSheet` |
 
@@ -155,6 +156,7 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 
 **Docs folder:**
 - `docs/temperments.md` — temperament domain reference (data model, reference convention, verified cent tables). Durable; not a task list.
+- `docs/superpowers/specs/2026-12-16-note-names-design.md` — Note Names and Octave numbers spec (presets, settings keys, Custom editor, RTL, fitting). `tests/note-names.test.cjs` is the oracle for the native ports: its preset tables, normalization, octave numbering and rename rules are what iOS and Android must reproduce.
 - `docs/superpowers/specs/` and `docs/superpowers/plans/` — design specs and implementation plans. May be partially or fully complete; verify against actual files before acting on them.
 - `docs/plans/` — older implementation plans, same caveat.
 - `tests/` — run `node --test tests/*.test.cjs` (~40 s; no npm). `tuning-harness.cjs` regex-extracts the real tuning engine out of a build and runs it in a `vm`; `temperament.test.cjs` and `fixture-parity.test.cjs` run against every build (`TONEMAP_TARGETS=beta.html` to narrow); `pro-gate.test.cjs` proves Hard Mode is locked in `index.html` and unlocked in `beta.html`; `worker.test.cjs` runs `worker/index.js` against a fake Polar and proves the license check behind `/pro` and `/beta-451` only logs someone out when Polar clearly says no (an error page, expired Polar token, 404 or reshaped reply gets the same grace period as an outage); `generate-temperament-vectors.cjs` regenerates `fixtures/temperament-vectors.json`, the parity oracle for the native ports. Regenerate it only after a deliberate engine change, and check the diff.
