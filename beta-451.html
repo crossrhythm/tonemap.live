@@ -9274,16 +9274,43 @@
   }
 
   // The active-note readout fits its own space the way a grid label fits its
-  // cell: today's size unless the name is wider than the readout's slot; then
-  // only the readout shrinks (to no less than 0.7), and past that the name
-  // ends in "…". Status text (Paused, Mic Disabled) is never touched. Layout is
-  // read only when the text changes, or (force) when the slot is resized.
+  // cell: today's size unless the name is wider than its own space
+  // (noteReadoutRoom); then
+  // only the readout shrinks (to no less than READOUT_FIT_FLOOR), and past
+  // that the name ends in "…". Status text (Paused, Mic Disabled) is never
+  // touched. Layout is read only when the text changes, or (force) when the
+  // slot is resized.
   let noteReadoutFitKey = "";
-  // A readout may overhang its slot by up to 1 px a side, into the panel's
-  // padding or the gap before the buttons, where nothing is cut or covered.
-  // Today Ре4 (Cyrillic) is 0.8 px wider than the slot at 1280 px; this keeps
-  // it, and anything else that looks whole today, at today's size.
-  const NOTE_READOUT_OVERHANG_PX = 2;
+  // Where the readout's row ends (no button beside it), it may still overhang
+  // by 1 px into the panel's padding, where nothing is cut or covered: today
+  // Ре4 (Cyrillic) is 0.8 px wider than its slot at 1280 px and looks whole.
+  const NOTE_READOUT_EDGE_OVERHANG_PX = 1;
+  // Lower than the grid's 0.7: the readout is the app's largest text, so at half
+  // size it is still big, and every preset name then shows whole at every width.
+  const READOUT_FIT_FLOOR = 0.5;
+
+  // The readout's own space: centred on its slot, as wide as it can be without
+  // reaching the buttons beside it (or more than 1 px past the end of its
+  // row). Today a readout may be wider than its slot and spread into the gap
+  // before the buttons (English G♯ on a 320 px phone does), and that is kept.
+  // Exact (fractional) widths: rounded ones can be most of a pixel too generous.
+  function noteReadoutRoom() {
+    const slotRect = pitchBlockFixedSlot.getBoundingClientRect();
+    const row = pitchBlockFixedSlot.parentElement;
+    const rowRect = row ? row.getBoundingClientRect() : slotRect;
+    let leftBound = rowRect.left - NOTE_READOUT_EDGE_OVERHANG_PX;
+    let rightBound = rowRect.right + NOTE_READOUT_EDGE_OVERHANG_PX;
+    for (const sibling of row ? row.children : []) {
+      if (sibling === pitchBlockFixedSlot) continue;
+      const r = sibling.getBoundingClientRect();
+      // Only a visible neighbour on the readout's own line counts.
+      if (r.width === 0 || r.bottom <= slotRect.top || r.top >= slotRect.bottom) continue;
+      if (r.right <= slotRect.left + 0.5) leftBound = Math.max(leftBound, r.right);
+      else if (r.left >= slotRect.right - 0.5) rightBound = Math.min(rightBound, r.left);
+    }
+    const centre = slotRect.left + slotRect.width / 2;
+    return 2 * Math.max(0, Math.min(centre - leftBound, rightBound - centre));
+  }
 
   function fitNoteReadout({ force = false } = {}) {
     if (!noteEl || !pitchBlockFixedSlot) return;
@@ -9294,24 +9321,19 @@
     noteEl.style.removeProperty("max-width");
     noteReadoutFitKey = noteEl.className + "|" + noteEl.textContent;
     if (noteEl.classList.contains("note-status-mode") || !noteLetterEl?.textContent) return;
-    // The slot's exact (fractional) width: clientWidth rounds, which on a
-    // phone can be most of a pixel too generous.
-    const slotStyle = getComputedStyle(pitchBlockFixedSlot);
-    const room = pitchBlockFixedSlot.getBoundingClientRect().width + NOTE_READOUT_OVERHANG_PX -
-      ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"]
-        .reduce((sum, prop) => sum + (parseFloat(slotStyle[prop]) || 0), 0);
-    const fit = fitLabelScale(noteEl.getBoundingClientRect().width, room);
+    const room = noteReadoutRoom();
+    const fit = fitLabelScale(noteEl.getBoundingClientRect().width, room, READOUT_FIT_FLOOR);
     let scale = Math.floor(fit.scale * 1000) / 1000;
     if (scale < 1) noteEl.style.setProperty("--note-fit", String(scale));
     if (scale < 1 && !fit.overflow) {
       // Glyph widths don't scale exactly with the font size, so a scaled name
       // can come out a fraction of a pixel too wide: measure once more and
-      // shrink by the remainder (still no smaller than the 0.7 floor).
+      // shrink by the remainder (still no smaller than READOUT_FIT_FLOOR).
       const scaledWidth = noteEl.getBoundingClientRect().width;
       if (scaledWidth > room) {
         scale = Math.floor(scale * (room / scaledWidth) * 1000) / 1000;
-        if (scale < 0.7) {
-          scale = 0.7;
+        if (scale < READOUT_FIT_FLOOR) {
+          scale = READOUT_FIT_FLOOR;
           fit.overflow = true;
         }
         noteEl.style.setProperty("--note-fit", String(scale));
