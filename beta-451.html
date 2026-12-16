@@ -6989,6 +6989,128 @@
     flats: buildNoteLookup([NOTE_NAMES_FLAT_ASCII, NOTE_NAMES_FLAT_DISPLAY])
   };
 
+  // Note Names: display spellings. Internals (lookups, select values) stay English.
+  const NOTE_NAMING_PRESETS = Object.freeze({
+    english: Object.freeze({ label: "English", sharps: NOTE_NAMES_SHARP, flats: NOTE_NAMES_FLAT_DISPLAY, rtl: false }),
+    solfege: Object.freeze({ label: "Do Re Mi (fixed Do)",
+      sharps: ["Do","Do♯","Re","Re♯","Mi","Fa","Fa♯","Sol","Sol♯","La","La♯","Si"],
+      flats: ["Do","Re♭","Re","Mi♭","Mi","Fa","Sol♭","Sol","La♭","La","Si♭","Si"], rtl: false }),
+    german: Object.freeze({ label: "German (H/B)",
+      sharps: ["C","Cis","D","Dis","E","F","Fis","G","Gis","A","Ais","H"],
+      flats: ["C","Des","D","Es","E","F","Ges","G","As","A","B","H"], rtl: false }),
+    cyrillic: Object.freeze({ label: "Cyrillic",
+      sharps: ["До","До♯","Ре","Ре♯","Ми","Фа","Фа♯","Соль","Соль♯","Ля","Ля♯","Си"],
+      flats: ["До","Ре♭","Ре","Ми♭","Ми","Фа","Соль♭","Соль","Ля♭","Ля","Си♭","Си"], rtl: false }),
+    hebrew: Object.freeze({ label: "Hebrew",
+      sharps: ["דו","דו♯","רה","רה♯","מי","פה","פה♯","סול","סול♯","לה","לה♯","סי"],
+      flats: ["דו","רה♭","רה","מי♭","מי","פה","סול♭","סול","לה♭","לה","סי♭","סי"], rtl: true }),
+    japanese: Object.freeze({ label: "Japanese ドレミ",
+      sharps: ["ド","ド♯","レ","レ♯","ミ","ファ","ファ♯","ソ","ソ♯","ラ","ラ♯","シ"],
+      flats: ["ド","レ♭","レ","ミ♭","ミ","ファ","ソ♭","ソ","ラ♭","ラ","シ♭","シ"], rtl: false }),
+    korean: Object.freeze({ label: "Korean 도레미",
+      sharps: ["도","도♯","레","레♯","미","파","파♯","솔","솔♯","라","라♯","시"],
+      flats: ["도","레♭","레","미♭","미","파","솔♭","솔","라♭","라","시♭","시"], rtl: false })
+  });
+  const NOTE_NAMING_CUSTOM_ID = "custom";
+  const NOTE_NAME_MAX_LENGTH = 5;
+  const OCTAVE_NUMBERING_MODES = ["standard", "french", "off"];
+  const NATURAL_PCS = [0, 2, 4, 5, 7, 9, 11];
+
+  function normalizeCustomNoteNames(value) {
+    if (!value || typeof value !== "object") return null;
+    if (!Array.isArray(value.sharps) || !Array.isArray(value.flats)) return null;
+    if (value.sharps.length !== 12 || value.flats.length !== 12) return null;
+    const clean = (item) => (typeof item === "string" ? item.trim().slice(0, NOTE_NAME_MAX_LENGTH) : "");
+    const sharps = value.sharps.map(clean);
+    const flats = value.flats.map(clean);
+    NATURAL_PCS.forEach((pc) => { flats[pc] = sharps[pc]; });
+    return { sharps, flats, rtl: !!value.rtl };
+  }
+
+  function getNoteNamingTable(naming, customNames) {
+    if (naming === NOTE_NAMING_CUSTOM_ID) {
+      const custom = normalizeCustomNoteNames(customNames);
+      if (custom) {
+        const english = NOTE_NAMING_PRESETS.english;
+        return {
+          sharps: custom.sharps.map((name, i) => name || english.sharps[i]),
+          flats: custom.flats.map((name, i) => name || english.flats[i]),
+          rtl: custom.rtl
+        };
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(NOTE_NAMING_PRESETS, naming)) {
+      return NOTE_NAMING_PRESETS[naming];
+    }
+    return NOTE_NAMING_PRESETS.english;
+  }
+
+  function normalizeNoteNamingSettings(settings) {
+    const source = settings || {};
+    const customNoteNames = normalizeCustomNoteNames(source.customNoteNames);
+    let noteNaming = source.noteNaming;
+    const isPreset = typeof noteNaming === "string" &&
+      Object.prototype.hasOwnProperty.call(NOTE_NAMING_PRESETS, noteNaming);
+    if (!isPreset && !(noteNaming === NOTE_NAMING_CUSTOM_ID && customNoteNames)) {
+      noteNaming = "english";
+    }
+    const octaveNumbering = OCTAVE_NUMBERING_MODES.includes(source.octaveNumbering)
+      ? source.octaveNumbering : "standard";
+    return { noteNaming, customNoteNames, octaveNumbering };
+  }
+
+  function formatOctaveNumber(octave, numbering, { always = false } = {}) {
+    if (numbering === "off" && !always) return "";
+    return String(numbering === "french" ? octave - 1 : octave);
+  }
+
+  function splitNoteName(name) {
+    const text = String(name);
+    if (text.length > 1) {
+      const last = text.charAt(text.length - 1);
+      if (last === "♯" || last === "♭" || last === "#") {
+        return { base: text.slice(0, -1), accidental: last };
+      }
+    }
+    return { base: text, accidental: "" };
+  }
+
+  function isolateRtl(text, rtl) {
+    return rtl ? "⁧" + text + "⁩" : text;
+  }
+
+  function noteLabelHtml(name, octaveText, rtl) {
+    let html = String(name)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;")
+      .replace(/♭/g, '<span class="flat-sym">♭</span>');
+    if (rtl) html = '<bdi dir="rtl">' + html + "</bdi>";
+    if (octaveText !== "") html += "<sup>" + octaveText + "</sup>";
+    return html;
+  }
+
+  function renameNaturalInTable(table, naturalPc, newName, handEdited) {
+    const sharps = table.sharps.slice();
+    const flats = table.flats.slice();
+    const oldName = table.sharps[naturalPc];
+    const edited = handEdited || new Set();
+    const rewrite = (box, accidental) => {
+      if (oldName && box.includes(oldName)) return box.replace(oldName, newName);
+      return newName + accidental;
+    };
+    sharps[naturalPc] = newName;
+    flats[naturalPc] = newName;
+    const sharpPc = (naturalPc + 1) % 12;
+    const flatPc = (naturalPc + 11) % 12;
+    if (!NATURAL_PCS.includes(sharpPc) && !edited.has("s" + sharpPc)) {
+      sharps[sharpPc] = rewrite(table.sharps[sharpPc], "♯");
+    }
+    if (!NATURAL_PCS.includes(flatPc) && !edited.has("f" + flatPc)) {
+      flats[flatPc] = rewrite(table.flats[flatPc], "♭");
+    }
+    return { sharps, flats, rtl: table.rtl };
+  }
+
   const OVERLAY_QUOTES = [
     { quote: "If I don't practice one day, I know it; two days, the critics know it; three days, the public knows it.", author: "Jascha Heifetz" },
     { quote: "Success is the sum of small efforts, repeated day in and day out.", author: "Robert Collier" },

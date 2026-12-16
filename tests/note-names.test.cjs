@@ -1,0 +1,233 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { spawnSync } = require('node:child_process');
+const { test } = require('node:test');
+
+const TARGETS = (process.env.TONEMAP_TARGETS || 'beta-451.html').split(',').map(s => s.trim()).filter(Boolean);
+
+const CONSTS = ['NOTE_NAMES_SHARP', 'NOTE_NAMES_FLAT_DISPLAY', 'NOTE_NAMING_CUSTOM_ID',
+  'NOTE_NAME_MAX_LENGTH', 'OCTAVE_NUMBERING_MODES', 'NATURAL_PCS'];
+const FUNCS = ['normalizeCustomNoteNames', 'getNoteNamingTable', 'normalizeNoteNamingSettings',
+  'formatOctaveNumber', 'splitNoteName', 'isolateRtl', 'noteLabelHtml', 'renameNaturalInTable'];
+
+const EXPECTED = {
+  english:  { sharps: ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],
+              flats:  ["C","D♭","D","E♭","E","F","G♭","G","A♭","A","B♭","B"], rtl: false },
+  solfege:  { sharps: ["Do","Do♯","Re","Re♯","Mi","Fa","Fa♯","Sol","Sol♯","La","La♯","Si"],
+              flats:  ["Do","Re♭","Re","Mi♭","Mi","Fa","Sol♭","Sol","La♭","La","Si♭","Si"], rtl: false },
+  german:   { sharps: ["C","Cis","D","Dis","E","F","Fis","G","Gis","A","Ais","H"],
+              flats:  ["C","Des","D","Es","E","F","Ges","G","As","A","B","H"], rtl: false },
+  cyrillic: { sharps: ["До","До♯","Ре","Ре♯","Ми","Фа","Фа♯","Соль","Соль♯","Ля","Ля♯","Си"],
+              flats:  ["До","Ре♭","Ре","Ми♭","Ми","Фа","Соль♭","Соль","Ля♭","Ля","Си♭","Си"], rtl: false },
+  hebrew:   { sharps: ["דו","דו♯","רה","רה♯","מי","פה","פה♯","סול","סול♯","לה","לה♯","סי"],
+              flats:  ["דו","רה♭","רה","מי♭","מי","פה","סול♭","סול","לה♭","לה","סי♭","סי"], rtl: true },
+  japanese: { sharps: ["ド","ド♯","レ","レ♯","ミ","ファ","ファ♯","ソ","ソ♯","ラ","ラ♯","シ"],
+              flats:  ["ド","レ♭","レ","ミ♭","ミ","ファ","ソ♭","ソ","ラ♭","ラ","シ♭","シ"], rtl: false },
+  korean:   { sharps: ["도","도♯","레","레♯","미","파","파♯","솔","솔♯","라","라♯","시"],
+              flats:  ["도","레♭","레","미♭","미","파","솔♭","솔","라♭","라","시♭","시"], rtl: false },
+};
+const LABELS = {
+  english: 'English', solfege: 'Do Re Mi (fixed Do)', german: 'German (H/B)', cyrillic: 'Cyrillic',
+  hebrew: 'Hebrew', japanese: 'Japanese ドレミ', korean: 'Korean 도레미',
+};
+
+// Strip vm-realm prototypes so deepStrictEqual compares plain data.
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+function load(source) {
+  const parts = [];
+  for (const name of CONSTS) {
+    const m = source.match(new RegExp(`^  const ${name} = .*;`, 'm'));
+    assert.ok(m, `Missing constant ${name}`);
+    parts.push(m[0]);
+  }
+  const preset = source.match(/^  const NOTE_NAMING_PRESETS = [^]*?^  \}\);/m);
+  assert.ok(preset, 'Missing NOTE_NAMING_PRESETS');
+  parts.push(preset[0]);
+  for (const name of FUNCS) {
+    const m = source.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'));
+    assert.ok(m, `Missing function ${name}`);
+    parts.push(m[0]);
+  }
+  const ctx = vm.createContext({});
+  vm.runInContext(parts.join('\n') + '\n' +
+    'this.api = { NOTE_NAMES_SHARP, NOTE_NAMES_FLAT_DISPLAY, NOTE_NAMING_PRESETS, ' +
+    CONSTS.slice(2).join(', ') + ', ' + FUNCS.join(', ') + ' };', ctx);
+  return ctx.api;
+}
+
+for (const target of TARGETS) {
+  const file = path.isAbsolute(target) ? target : path.join(__dirname, '..', target);
+  const source = fs.readFileSync(file, 'utf8');
+  const t = (name, fn) => test(`${target}: ${name}`, fn);
+
+  t('presets match the spec exactly', () => {
+    const a = load(source);
+    assert.deepEqual(Object.keys(a.NOTE_NAMING_PRESETS), Object.keys(EXPECTED));
+    for (const [id, exp] of Object.entries(EXPECTED)) {
+      const p = a.NOTE_NAMING_PRESETS[id];
+      assert.deepEqual(plain(p.sharps), exp.sharps, `${id} sharps`);
+      assert.deepEqual(plain(p.flats), exp.flats, `${id} flats`);
+      assert.equal(p.rtl, exp.rtl, `${id} rtl`);
+      assert.equal(p.label, LABELS[id], `${id} label`);
+    }
+  });
+
+  t("English preset is today's tables", () => {
+    const a = load(source);
+    assert.deepEqual(plain(a.NOTE_NAMING_PRESETS.english.sharps), plain(a.NOTE_NAMES_SHARP));
+    assert.deepEqual(plain(a.NOTE_NAMING_PRESETS.english.flats), plain(a.NOTE_NAMES_FLAT_DISPLAY));
+  });
+
+  t('naturals are the same in both spellings', () => {
+    const a = load(source);
+    for (const [id, p] of Object.entries(a.NOTE_NAMING_PRESETS)) {
+      for (const pc of a.NATURAL_PCS) assert.equal(p.sharps[pc], p.flats[pc], `${id} pc ${pc}`);
+    }
+  });
+
+  t('German: B is B-flat, H is B-natural', () => {
+    const g = load(source).NOTE_NAMING_PRESETS.german;
+    assert.equal(g.flats[10], 'B');
+    assert.equal(g.sharps[11], 'H');
+    assert.equal(g.flats[11], 'H');
+    assert.ok(!g.sharps.concat(g.flats).some((n, i) => i % 12 === 11 && n === 'B'));
+  });
+
+  t('normalizeCustomNoteNames', () => {
+    const a = load(source);
+    for (const bad of [null, 'x', {}, { sharps: [], flats: [] }, { sharps: 'abc', flats: 'abc' }]) {
+      assert.equal(a.normalizeCustomNoteNames(bad), null);
+    }
+    const sharps = Array.from({ length: 12 }, (_, i) => `n${i}`);
+    const flats = sharps.map(s => s + 'f');
+    sharps[0] = '  Do '; sharps[1] = 'Do X'; sharps[2] = 'Solfeggio'; sharps[3] = 'Соль♯'; sharps[4] = 42;
+    const r = plain(a.normalizeCustomNoteNames({ sharps, flats, rtl: 1 }));
+    assert.equal(r.sharps[0], 'Do');
+    assert.equal(r.sharps[1], 'Do X');
+    assert.equal(r.sharps[2], 'Solfe');
+    assert.equal(r.sharps[3], 'Соль♯');
+    assert.equal(r.sharps[4], '');
+    assert.equal(r.rtl, true);
+    for (const pc of a.NATURAL_PCS) assert.equal(r.flats[pc], r.sharps[pc]);
+    assert.equal(r.flats[1], 'n1f');
+  });
+
+  t('getNoteNamingTable', () => {
+    const a = load(source);
+    assert.deepEqual(plain(a.getNoteNamingTable('solfege', null)), plain(a.NOTE_NAMING_PRESETS.solfege));
+    assert.deepEqual(plain(a.getNoteNamingTable('klingon', null)), plain(a.NOTE_NAMING_PRESETS.english));
+    assert.deepEqual(plain(a.getNoteNamingTable('custom', null)), plain(a.NOTE_NAMING_PRESETS.english));
+    const c = plain(a.NOTE_NAMING_PRESETS.solfege);
+    c.sharps[2] = ''; c.flats[3] = ''; c.rtl = true;
+    const r = plain(a.getNoteNamingTable('custom', c));
+    assert.equal(r.sharps[2], 'D');
+    assert.equal(r.flats[3], 'E♭');
+    assert.equal(r.sharps[7], 'Sol');
+    assert.equal(r.flats[1], 'Re♭');
+    assert.equal(r.rtl, true);
+  });
+
+  t('normalizeNoteNamingSettings', () => {
+    const a = load(source);
+    assert.deepEqual(plain(a.normalizeNoteNamingSettings({})),
+      { noteNaming: 'english', customNoteNames: null, octaveNumbering: 'standard' });
+    const h = a.normalizeNoteNamingSettings({ noteNaming: 'hebrew', octaveNumbering: 'french' });
+    assert.equal(h.noteNaming, 'hebrew');
+    assert.equal(h.octaveNumbering, 'french');
+    assert.equal(a.normalizeNoteNamingSettings({ noteNaming: 'custom', customNoteNames: null }).noteNaming, 'english');
+    const valid = { sharps: Array(12).fill('  Ab '), flats: Array(12).fill('x'), rtl: false };
+    const c = a.normalizeNoteNamingSettings({ noteNaming: 'custom', customNoteNames: valid });
+    assert.equal(c.noteNaming, 'custom');
+    assert.equal(c.customNoteNames.sharps[0], 'Ab');
+    assert.equal(a.normalizeNoteNamingSettings({ octaveNumbering: 'roman' }).octaveNumbering, 'standard');
+    const broken = a.normalizeNoteNamingSettings({ noteNaming: 'custom', customNoteNames: { sharps: 'abc' } });
+    assert.equal(broken.customNoteNames, null);
+    assert.equal(broken.noteNaming, 'english');
+    assert.doesNotThrow(() => a.normalizeNoteNamingSettings(null));
+  });
+
+  t('formatOctaveNumber', () => {
+    const a = load(source);
+    assert.equal(a.formatOctaveNumber(4, 'standard'), '4');
+    assert.equal(a.formatOctaveNumber(4, 'french'), '3');
+    assert.equal(a.formatOctaveNumber(4, 'off'), '');
+    assert.equal(a.formatOctaveNumber(4, 'off', { always: true }), '4');
+    assert.equal(a.formatOctaveNumber(4, 'french', { always: true }), '3');
+    assert.equal(a.formatOctaveNumber(0, 'french'), '-1');
+    assert.equal(a.formatOctaveNumber(4, 'bogus'), '4');
+  });
+
+  t('splitNoteName', () => {
+    const a = load(source);
+    const cases = [['C#', 'C', '#'], ['Sol♯', 'Sol', '♯'], ['Si♭', 'Si', '♭'], ['דו♯', 'דו', '♯'],
+      ['Cis', 'Cis', ''], ['嬰ハ', '嬰ハ', ''], ['דו דיאז', 'דו דיאז', ''], ['♭', '♭', ''], ['', '', '']];
+    for (const [name, base, accidental] of cases) {
+      assert.deepEqual(plain(a.splitNoteName(name)), { base, accidental }, name);
+    }
+  });
+
+  t('isolateRtl', () => {
+    const a = load(source);
+    assert.equal(a.isolateRtl('סול♯', false), 'סול♯');
+    assert.equal(a.isolateRtl('סול♯', true), '⁧סול♯⁩');
+  });
+
+  t('noteLabelHtml', () => {
+    const a = load(source);
+    assert.equal(a.noteLabelHtml('C#', '4', false), 'C#<sup>4</sup>');
+    assert.equal(a.noteLabelHtml('D♭', '4', false), 'D<span class="flat-sym">♭</span><sup>4</sup>');
+    assert.ok(!a.noteLabelHtml('Si♭', '', false).includes('<sup>'));
+    assert.equal(a.noteLabelHtml('סול♯', '4', true), '<bdi dir="rtl">סול♯</bdi><sup>4</sup>');
+    assert.equal(a.noteLabelHtml('<b>&"', '4', false), '&lt;b&gt;&amp;&quot;<sup>4</sup>');
+  });
+
+  t('renameNaturalInTable', () => {
+    const a = load(source);
+    const sol = plain(a.NOTE_NAMING_PRESETS.solfege);
+    const before = JSON.stringify(sol);
+    const r = plain(a.renameNaturalInTable(sol, 2, 'Ré', new Set()));
+    assert.equal(JSON.stringify(sol), before, 'input not mutated');
+    assert.equal(r.sharps[2], 'Ré');
+    assert.equal(r.flats[2], 'Ré');
+    assert.equal(r.sharps[3], 'Ré♯');
+    assert.equal(r.flats[1], 'Ré♭');
+    r.sharps.forEach((n, i) => { if (![2, 3].includes(i)) assert.equal(n, sol.sharps[i], `s${i}`); });
+    r.flats.forEach((n, i) => { if (![2, 1].includes(i)) assert.equal(n, sol.flats[i], `f${i}`); });
+    const kept = plain(a.renameNaturalInTable(sol, 2, 'Ré', new Set(['f1'])));
+    assert.equal(kept.flats[1], 'Re♭');
+    assert.equal(kept.sharps[3], 'Ré♯');
+    const ger = plain(a.NOTE_NAMING_PRESETS.german);
+    const g = plain(a.renameNaturalInTable(ger, 0, 'X', new Set()));
+    assert.equal(g.sharps[1], 'Xis');
+    assert.equal(g.flats[11], 'H');
+    const odd = plain(a.NOTE_NAMING_PRESETS.english);
+    odd.sharps[1] = 'zz';
+    assert.equal(plain(a.renameNaturalInTable(odd, 0, 'Q', new Set())).sharps[1], 'Q♯');
+  });
+
+  t('every inline script parses', () => {
+    const re = /<script([^>]*)>([^]*?)<\/script>/g;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tonemap-parse-'));
+    try {
+      let m, n = 0, checked = 0;
+      while ((m = re.exec(source))) {
+        const attrs = m[1];
+        if (/\bsrc\s*=/.test(attrs)) continue;
+        const type = (attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/) || [])[1];
+        if (type && type !== 'module') continue;
+        const tmp = path.join(dir, `block${n++}.mjs`);
+        fs.writeFileSync(tmp, m[2]);
+        const res = spawnSync(process.execPath, ['--check', tmp], { encoding: 'utf8' });
+        assert.equal(res.status, 0, `script block ${n} failed to parse: ${res.stderr}`);
+        checked++;
+      }
+      assert.ok(checked > 0, 'no scripts checked');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
