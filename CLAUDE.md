@@ -12,8 +12,8 @@ Tonemap.live is a browser-based real-time pitch and intonation visualizer for mu
 |---|---|
 | `beta.html` | **Free-tier beta, being retired by the end of October 2026.** A fork of `index.html`, **not** of `beta-451.html` — it has no recorder. Since the 2026-09 port it has the same features as `index.html`; it differs only in Hard Mode being **unlocked for the beta**, its page metadata, and (from 2026-10-02) a farewell What's New notice shown on every launch that points testers to tonemap.live. The test suite runs against all three builds (`node --test tests/*.test.cjs`); the frozen fixture in `tests/fixtures/` was generated from this file. |
 | `index.html` | **Production (free-tier public app).** Hard Mode implemented but Pro-gated, no recorder. Same code as beta.html as of 2026-09 apart from the gate and page metadata. Receives finished, tested features from `beta.html`. Do not add half-finished features here. |
-| `beta-451.html` | **Pro app source.** The file uploaded to Cloudflare KV as `pro-app.html` (see Common Tasks). Has the full recorder, spectrum visualizer, slow-motion playback, deactivation flow, license-info, and Hard Mode with no gates. Also the **reference file for the iOS port** — iOS parity bugs are resolved by reading this file first. |
-| `worker/index.js` | Cloudflare Worker handling `/activate`, `/pro`, `/deactivate`, `/license-info`. |
+| `beta-451.html` | **Pro app source.** The file uploaded to Cloudflare KV as `pro-app.html` (see Common Tasks). Has the full recorder, spectrum visualizer, slow-motion playback, deactivation flow, license-info, and Hard Mode with no gates. Also the **reference file for the iOS port** — iOS parity bugs are resolved by reading this file first. Pages also serves it at `/beta-451` as Jeremy's test bed, but the Worker sits in front of that path: only a browser with a valid `tm_pro` cookie (same check as `/pro`) gets the page; everyone else is sent to `/activate`. The source stays public in the repo on purpose. |
+| `worker/index.js` | Cloudflare Worker handling `/activate`, `/pro`, `/deactivate`, `/license-info`, and gating `/beta-451`. |
 | `worker/wrangler.toml` | Worker routing config. Routes are live for `tonemap.live` and `www.tonemap.live`. |
 | `mictest.html` | Standalone mic/audio diagnostic page. Unrelated to main app. |
 | `terms.html` | Terms of service page. |
@@ -122,6 +122,7 @@ tonemap.live/activate*   → handleActivatePage / handleActivate
 tonemap.live/pro         → handlePro (serves KV if valid cookie)
 tonemap.live/deactivate  → handleDeactivate
 tonemap.live/license-info → handleLicenseInfo
+tonemap.live/beta-451*   → handleProPreview (Pro cookie check, then passes through to the Pages file)
 www.tonemap.live/*       → same routes
 ```
 

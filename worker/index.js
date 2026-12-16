@@ -4,6 +4,7 @@
  * Routes:
  *   POST /activate  — validate a Polar license key, set HMAC-signed cookie
  *   GET  /pro       — serve Pro HTML from KV if cookie is valid, else redirect
+ *   GET  /beta-451  — Pro test page: pass through to Pages if cookie is valid, else redirect
  */
 
 const COOKIE_NAME      = 'tm_pro';
@@ -26,6 +27,10 @@ export default {
 
     if (url.pathname === '/pro' && request.method === 'GET') {
       return handlePro(request, env);
+    }
+
+    if ((url.pathname === '/beta-451' || url.pathname === '/beta-451.html') && request.method === 'GET') {
+      return handleProPreview(request, env);
     }
 
     if (url.pathname === '/deactivate' && request.method === 'POST') {
@@ -190,73 +195,8 @@ async function handlePro(request, env) {
     return new Response('Pro content not available — contact support.', { status: 503 });
   }
 
-  const token = getCookie(request, COOKIE_NAME);
-  const auth = token ? await verifyToken(token, env.HMAC_SECRET) : null;
-  if (!auth) {
-    return new Response(null, { status: 302, headers: { Location: '/activate' } });
-  }
-
-  const ageMs = Date.now() - auth.lastValidatedAt;
-  const activationCheck = await validateLicenseKey(auth.licenseKey, env);
-  if (activationCheck.networkError) {
-    if (ageMs > (REVALIDATE_INTERVAL_MS + REVALIDATE_GRACE_MS)) {
-      return new Response(null, {
-        status: 302,
-        headers: authClearHeaders({ Location: '/activate' }),
-      });
-    }
-  }
-  if (!activationCheck.networkError && !activationCheck.valid) {
-    return new Response(null, {
-      status: 302,
-      headers: authClearHeaders({ Location: '/activate' }),
-    });
-  }
-
-  let activationStillPresent = null;
-  if (!activationCheck.networkError && activationCheck.valid) {
-    activationStillPresent = await isActivationActive(
-      activationCheck.licenseKeyId,
-      auth.activationId,
-      env,
-    );
-    if (activationStillPresent === false) {
-      return new Response(null, {
-        status: 302,
-        headers: authClearHeaders({ Location: '/activate' }),
-      });
-    }
-    if (activationStillPresent === null && ageMs > (REVALIDATE_INTERVAL_MS + REVALIDATE_GRACE_MS)) {
-      return new Response(null, {
-        status: 302,
-        headers: authClearHeaders({ Location: '/activate' }),
-      });
-    }
-  }
-
-  let refreshedCookie = null;
-  if (ageMs >= REVALIDATE_INTERVAL_MS) {
-    const recheck = activationCheck;
-
-    if (!recheck.networkError && !recheck.valid) {
-      return new Response(null, {
-        status: 302,
-        headers: authClearHeaders({ Location: '/activate' }),
-      });
-    }
-
-    if (!recheck.networkError && recheck.valid && activationStillPresent === true) {
-      const nextToken = await createToken(auth.licenseKey, Date.now(), auth.activationId, env.HMAC_SECRET);
-      refreshedCookie = buildAuthCookie(nextToken);
-    }
-
-    if (recheck.networkError && ageMs > (REVALIDATE_INTERVAL_MS + REVALIDATE_GRACE_MS)) {
-      return new Response(null, {
-        status: 302,
-        headers: authClearHeaders({ Location: '/activate' }),
-      });
-    }
-  }
+  const { redirect, refreshedCookie } = await authorizePro(request, env);
+  if (redirect) return redirect;
 
   const proHtml = await env.PRO_CONTENT.get('pro-app.html');
   if (!proHtml) {
@@ -279,6 +219,104 @@ async function handlePro(request, env) {
   return new Response(proHtml, {
     headers,
   });
+}
+
+// /beta-451 is the Pro test page. Its source is public in the repo, but the
+// page itself is only served to browsers with a valid Pro license cookie,
+// checked exactly as /pro checks it. Cloudflare Pages still serves the file:
+// fetch(request) from a Worker goes to Pages, not back into this Worker.
+async function handleProPreview(request, env) {
+  if (!env.HMAC_SECRET) {
+    return new Response('Pro content not available — contact support.', { status: 503 });
+  }
+
+  const { redirect, refreshedCookie } = await authorizePro(request, env);
+  if (redirect) return redirect;
+
+  const pagesResponse = await fetch(request);
+  const response = new Response(pagesResponse.body, pagesResponse);
+  response.headers.set('Cache-Control', 'private, no-store');
+  if (refreshedCookie) {
+    response.headers.append('Set-Cookie', refreshedCookie);
+  }
+  return response;
+}
+
+// The license check shared by /pro and /beta-451 (moved out of handlePro
+// unchanged): verifies the tm_pro cookie, rechecks the license and this
+// device's activation with Polar, and allows a grace period when Polar can't
+// be reached. Returns { redirect } to send the visitor to /activate, or
+// { refreshedCookie } (null unless the 24-hour refresh is due).
+async function authorizePro(request, env) {
+  const token = getCookie(request, COOKIE_NAME);
+  const auth = token ? await verifyToken(token, env.HMAC_SECRET) : null;
+  if (!auth) {
+    return { redirect: new Response(null, { status: 302, headers: { Location: '/activate' } }) };
+  }
+
+  const ageMs = Date.now() - auth.lastValidatedAt;
+  const activationCheck = await validateLicenseKey(auth.licenseKey, env);
+  if (activationCheck.networkError) {
+    if (ageMs > (REVALIDATE_INTERVAL_MS + REVALIDATE_GRACE_MS)) {
+      return { redirect: new Response(null, {
+        status: 302,
+        headers: authClearHeaders({ Location: '/activate' }),
+      }) };
+    }
+  }
+  if (!activationCheck.networkError && !activationCheck.valid) {
+    return { redirect: new Response(null, {
+      status: 302,
+      headers: authClearHeaders({ Location: '/activate' }),
+    }) };
+  }
+
+  let activationStillPresent = null;
+  if (!activationCheck.networkError && activationCheck.valid) {
+    activationStillPresent = await isActivationActive(
+      activationCheck.licenseKeyId,
+      auth.activationId,
+      env,
+    );
+    if (activationStillPresent === false) {
+      return { redirect: new Response(null, {
+        status: 302,
+        headers: authClearHeaders({ Location: '/activate' }),
+      }) };
+    }
+    if (activationStillPresent === null && ageMs > (REVALIDATE_INTERVAL_MS + REVALIDATE_GRACE_MS)) {
+      return { redirect: new Response(null, {
+        status: 302,
+        headers: authClearHeaders({ Location: '/activate' }),
+      }) };
+    }
+  }
+
+  let refreshedCookie = null;
+  if (ageMs >= REVALIDATE_INTERVAL_MS) {
+    const recheck = activationCheck;
+
+    if (!recheck.networkError && !recheck.valid) {
+      return { redirect: new Response(null, {
+        status: 302,
+        headers: authClearHeaders({ Location: '/activate' }),
+      }) };
+    }
+
+    if (!recheck.networkError && recheck.valid && activationStillPresent === true) {
+      const nextToken = await createToken(auth.licenseKey, Date.now(), auth.activationId, env.HMAC_SECRET);
+      refreshedCookie = buildAuthCookie(nextToken);
+    }
+
+    if (recheck.networkError && ageMs > (REVALIDATE_INTERVAL_MS + REVALIDATE_GRACE_MS)) {
+      return { redirect: new Response(null, {
+        status: 302,
+        headers: authClearHeaders({ Location: '/activate' }),
+      }) };
+    }
+  }
+
+  return { refreshedCookie };
 }
 
 async function handleLicenseInfo(request, env) {
