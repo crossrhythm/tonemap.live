@@ -2088,7 +2088,9 @@
   }
 
   #note {
-    font-size: var(--note-font-size);
+    /* --note-fit is set only when the name is wider than the readout's own
+       space (fitNoteReadout); otherwise this is today's size. */
+    font-size: calc(var(--note-font-size) * var(--note-fit, 1));
     font-weight: 600;
     line-height: 1;
     color: var(--text-lite);
@@ -2124,11 +2126,39 @@
     min-width: 1ch;
     text-align: center;
   }
+  /* A name stays on one line (ファ, or a custom name with a space, used to
+     break in two when the slot was narrow); fitNoteReadout shrinks it instead.
+     Status text (Paused, Mic Disabled) still wraps as before. */
+  #note:not(.note-status-mode) .note-letter {
+    white-space: nowrap;
+  }
 
   .note-accidental {
     display: inline-block;
     min-width: 0.85ch;
     text-align: left;
+  }
+
+  /* Still too wide at the smallest size (fitNoteReadout also caps the width):
+     a natural gives back the space kept for a ♯/♭, then the name ends in "…"
+     (at its own end, so on the left for a right-to-left name); ♯/♭ and octave
+     stay whole. */
+  #note.note-tight .note-accidental.empty {
+    display: none;
+  }
+  #note.note-tight .note-letter {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #note.note-tight .note-accidental,
+  #note.note-tight .note-octave {
+    flex-shrink: 0;
+  }
+  #note.note-rtl.note-tight .note-letter {
+    direction: rtl;
   }
 
   /* Right-to-left names: the accidental sits on the left of the name, the octave stays right. */
@@ -9110,7 +9140,9 @@
 
   // Long names fit their own cell. Every label starts at today's size. As
   // today, a column may widen a little for a wide label: English sharps on the
-  // narrowest phone widen theirs by about a quarter, and that look is kept.
+  // narrowest phone widen theirs by about a quarter, and that look is kept,
+  // because English with the standard names must look exactly as it does
+  // today (fitting every cell to an equal share would shrink English on phones).
   // Only when a column would widen by more than GRID_COLUMN_STRETCH_LIMIT, or
   // the grid would no longer fit, do the columns go back to their own shares
   // (the widths the temperament gives them); then each label wider than its
@@ -9183,6 +9215,7 @@
         noteOctaveEl.classList.add("note-status");
       }
       noteEl?.classList.add("note-status-mode");
+      fitNoteReadout();
       return;
     }
 
@@ -9201,6 +9234,7 @@
         noteOctaveEl.classList.add("note-status");
       }
       noteEl?.classList.add("note-status-mode");
+      fitNoteReadout();
       return;
     }
 
@@ -9235,6 +9269,58 @@
         noteOctaveEl.textContent = "";
         noteOctaveEl.classList.remove("note-status");
       }
+    }
+    fitNoteReadout();
+  }
+
+  // The active-note readout fits its own space the way a grid label fits its
+  // cell: today's size unless the name is wider than the readout's slot; then
+  // only the readout shrinks (to no less than 0.7), and past that the name
+  // ends in "…". Status text (Paused, Mic Disabled) is never touched. Layout is
+  // read only when the text changes, or (force) when the slot is resized.
+  let noteReadoutFitKey = "";
+  // A readout may overhang its slot by up to 1 px a side, into the panel's
+  // padding or the gap before the buttons, where nothing is cut or covered.
+  // Today Ре4 (Cyrillic) is 0.8 px wider than the slot at 1280 px; this keeps
+  // it, and anything else that looks whole today, at today's size.
+  const NOTE_READOUT_OVERHANG_PX = 2;
+
+  function fitNoteReadout({ force = false } = {}) {
+    if (!noteEl || !pitchBlockFixedSlot) return;
+    const key = noteEl.className + "|" + noteEl.textContent;
+    if (!force && key === noteReadoutFitKey) return;
+    noteEl.classList.remove("note-tight");
+    noteEl.style.removeProperty("--note-fit");
+    noteEl.style.removeProperty("max-width");
+    noteReadoutFitKey = noteEl.className + "|" + noteEl.textContent;
+    if (noteEl.classList.contains("note-status-mode") || !noteLetterEl?.textContent) return;
+    // The slot's exact (fractional) width: clientWidth rounds, which on a
+    // phone can be most of a pixel too generous.
+    const slotStyle = getComputedStyle(pitchBlockFixedSlot);
+    const room = pitchBlockFixedSlot.getBoundingClientRect().width + NOTE_READOUT_OVERHANG_PX -
+      ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"]
+        .reduce((sum, prop) => sum + (parseFloat(slotStyle[prop]) || 0), 0);
+    const fit = fitLabelScale(noteEl.getBoundingClientRect().width, room);
+    let scale = Math.floor(fit.scale * 1000) / 1000;
+    if (scale < 1) noteEl.style.setProperty("--note-fit", String(scale));
+    if (scale < 1 && !fit.overflow) {
+      // Glyph widths don't scale exactly with the font size, so a scaled name
+      // can come out a fraction of a pixel too wide: measure once more and
+      // shrink by the remainder (still no smaller than the 0.7 floor).
+      const scaledWidth = noteEl.getBoundingClientRect().width;
+      if (scaledWidth > room) {
+        scale = Math.floor(scale * (room / scaledWidth) * 1000) / 1000;
+        if (scale < 0.7) {
+          scale = 0.7;
+          fit.overflow = true;
+        }
+        noteEl.style.setProperty("--note-fit", String(scale));
+      }
+    }
+    if (fit.overflow) {
+      // The readout's box is sized by its content, so cap it for the "…".
+      noteEl.classList.add("note-tight");
+      noteEl.style.maxWidth = `${Math.max(0, room)}px`;
     }
   }
 
@@ -12968,6 +13054,20 @@
       noteViewScrollIsUserInitiated = false;
       noteViewUserScrollUntilMs = Math.max(noteViewUserScrollUntilMs, nowMs() + 180);
     }, { passive: true });
+  }
+
+  // The readout's space changes with the window and the sidebar layout. Only a
+  // width change matters (fitting changes the readout's own height).
+  if (pitchBlockFixedSlot && typeof ResizeObserver !== "undefined") {
+    let lastSlotWidth = -1;
+    new ResizeObserver(() => {
+      const width = pitchBlockFixedSlot.getBoundingClientRect().width;
+      if (width === lastSlotWidth) return;
+      lastSlotWidth = width;
+      fitNoteReadout({ force: true });
+    }).observe(pitchBlockFixedSlot);
+  } else {
+    window.addEventListener("resize", () => fitNoteReadout({ force: true }), { passive: true });
   }
 
   // Window resize, Mini UI, the sidebar, and the grid coming back from Note
