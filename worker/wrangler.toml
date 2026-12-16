@@ -24,6 +24,10 @@ pattern = "tonemap.live/license-info"
 zone_name = "tonemap.live"
 
 [[routes]]
+pattern = "tonemap.live/beta-451*"
+zone_name = "tonemap.live"
+
+[[routes]]
 pattern = "www.tonemap.live/activate*"
 zone_name = "tonemap.live"
 
@@ -37,4 +41,8 @@ zone_name = "tonemap.live"
 
 [[routes]]
 pattern = "www.tonemap.live/license-info"
+zone_name = "tonemap.live"
+
+[[routes]]
+pattern = "www.tonemap.live/beta-451*"
 zone_name = "tonemap.live"
