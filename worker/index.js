@@ -395,7 +395,19 @@ async function handleDeactivate(request, env) {
   });
 }
 
+// Asks Polar whether a license key is still good. Only a normal answer (a 200
+// with a status and a key id) counts. Anything else — Polar down, an error
+// page, an expired Polar access token, a 404, or a reply shaped differently
+// after a Polar API change — comes back as networkError, so authorizePro()
+// keeps the user in for the grace period instead of logging them out.
 async function validateLicenseKey(licenseKey, env) {
+  const noAnswer = {
+    valid: false,
+    error: 'Could not reach license server — try again',
+    networkError: true,
+    licenseKeyId: null,
+    activationLimit: null,
+  };
   try {
     const res = await fetch(POLAR_VALIDATE, {
       method: 'POST',
@@ -409,22 +421,19 @@ async function validateLicenseKey(licenseKey, env) {
         organization_id: env.POLAR_ORGANIZATION_ID,
       }),
     });
-    const data = await res.json().catch(() => ({}));
+    const data = await res.json().catch(() => null);
+    if (!res.ok || typeof data?.status !== 'string' || typeof data?.id !== 'string') {
+      return noAnswer;
+    }
     return {
-      valid: data?.status === 'granted',
-      error: data?.detail || null,
+      valid: data.status === 'granted',
+      error: null,
       networkError: false,
-      licenseKeyId:    data?.id             ?? null,
-      activationLimit: data?.limit_activations ?? null,
+      licenseKeyId:    data.id,
+      activationLimit: data.limit_activations ?? null,
     };
   } catch {
-    return {
-      valid: false,
-      error: 'Could not reach license server — try again',
-      networkError: true,
-      licenseKeyId: null,
-      activationLimit: null,
-    };
+    return noAnswer;
   }
 }
 
@@ -441,11 +450,15 @@ async function fetchLicenseKeyRecord(licenseKeyId, env) {
   }
 }
 
+// true / false when Polar's key record says so; null when the record can't be
+// read or isn't shaped as expected (treated as "unknown", with a grace period).
 async function isActivationActive(licenseKeyId, activationId, env) {
   if (!licenseKeyId || !activationId) return false;
   const licenseKeyRecord = await fetchLicenseKeyRecord(licenseKeyId, env);
-  if (!Array.isArray(licenseKeyRecord?.activations)) return null;
-  return licenseKeyRecord.activations.some((activation) => activation?.id === activationId);
+  const activations = licenseKeyRecord?.activations;
+  if (!Array.isArray(activations)) return null;
+  if (activations.some((activation) => typeof activation?.id !== 'string')) return null;
+  return activations.some((activation) => activation.id === activationId);
 }
 
 async function activateLicenseKey(licenseKey, env) {
@@ -463,16 +476,27 @@ async function activateLicenseKey(licenseKey, env) {
         label: 'tonemap.live',
       }),
     });
-    const data = await res.json().catch(() => ({}));
-    if (data?.license_key?.status === 'granted' && data?.id) {
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.license_key?.status === 'granted' && typeof data?.id === 'string') {
       return { valid: true, activationId: data.id, error: null, networkError: false };
     }
-    return {
-      valid: false,
-      activationId: null,
-      error: data?.detail || 'License key could not be activated',
-      networkError: false,
-    };
+    // Polar refusing the key: a bad request, activation limit reached, an
+    // unknown key, or a normal answer saying the key isn't granted. Show the
+    // user Polar's reason.
+    const polarSaysNo =
+      [400, 403, 404].includes(res.status) ||
+      (res.ok && typeof data?.license_key?.status === 'string');
+    if (polarSaysNo) {
+      return {
+        valid: false,
+        activationId: null,
+        error: (typeof data?.detail === 'string' && data.detail) || 'License key could not be activated',
+        networkError: false,
+      };
+    }
+    // Anything else (an error page, our Polar token rejected, a reply we
+    // don't recognize) isn't the user's fault: ask them to try again.
+    return { valid: false, activationId: null, error: 'Could not reach license server — try again', networkError: true };
   } catch {
     return { valid: false, activationId: null, error: 'Could not reach license server — try again', networkError: true };
   }
