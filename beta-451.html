@@ -3999,6 +3999,13 @@
     transition: background-color 0.1s linear;
   }
 
+  /* Set by fitGridLabels only when a label would widen its column too much or
+     the labels no longer fit the grid: every column goes back to its own share,
+     and each label is fitted to its cell. */
+  .grid-surface.labels-fitted > .grid-cell {
+    min-width: 0;
+  }
+
   .grid-cell.visited {
     color: var(--grid-text-on);
   }
@@ -4041,6 +4048,45 @@
     position: relative;
     z-index: 1;
     text-shadow: var(--grid-note-glow);
+    /* A custom name with a space stays on one line. */
+    white-space: nowrap;
+    /* --label-fit is set on a label only when it is wider than its own cell
+       (fitGridLabels), never because a neighbour is long. */
+    font-size: calc(var(--label-fit, 1) * 1em);
+  }
+
+  /* Still too wide at the smallest size: a trailing ♯/♭ moves to a second line
+     and the name is cut with "…" if it still does not fit. */
+  .grid-cell .note-label.label-stacked {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .grid-cell .note-label .note-stack {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    min-width: 0;
+  }
+
+  .grid-cell .note-label .note-base {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* Room above and below for the text glow, which overflow: hidden would
+       otherwise clip. */
+    padding: 0.1em 0;
+    margin: -0.1em 0;
+  }
+
+  .grid-cell .note-label .note-acc {
+    margin-top: 0.05em;
+  }
+
+  .grid-cell .note-label.label-stacked sup {
+    flex-shrink: 0;
   }
 
   .grid-cell .note-label sup {
@@ -7290,12 +7336,26 @@
     return rtl ? "\u2067" + text + "\u2069" : text;
   }
 
-  function noteLabelHtml(name, octaveText, rtl) {
-    let html = String(name)
+  // stacked: the layout for a label too wide for its cell even at the smallest
+  // size. The name gets its own box (so it can end in "…") and a trailing ♯/♭
+  // goes on a second line below it.
+  function noteLabelHtml(name, octaveText, rtl, { stacked = false } = {}) {
+    const escape = (text) => String(text)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;")
       .replace(/♭/g, '<span class="flat-sym">♭</span>');
-    if (rtl) html = '<bdi dir="rtl">' + html + "</bdi>";
+    let html;
+    if (stacked) {
+      const { base, accidental } = splitNoteName(name);
+      const inner = '<span class="note-base">' + escape(base) + "</span>" +
+        (accidental ? '<span class="note-acc">' + escape(accidental) + "</span>" : "");
+      html = rtl
+        ? '<bdi dir="rtl" class="note-stack">' + inner + "</bdi>"
+        : '<span class="note-stack">' + inner + "</span>";
+    } else {
+      html = escape(name);
+      if (rtl) html = '<bdi dir="rtl">' + html + "</bdi>";
+    }
     if (octaveText !== "") html += "<sup>" + octaveText + "</sup>";
     return html;
   }
@@ -7305,9 +7365,16 @@
     const flats = table.flats.slice();
     const oldName = table.sharps[naturalPc];
     const edited = handEdited || new Set();
+    // Only boxes built from the natural follow it: an empty box is filled from
+    // the new name, a box holding the old name has it replaced, and anything
+    // else (e.g. German B, which is not built from H) is left alone. Emptying
+    // the natural empties its boxes too, so they show the English names
+    // instead of a lone ♯/♭.
     const rewrite = (box, accidental) => {
+      if (newName.trim() === "") return "";
+      if (box === "") return newName + accidental;
       if (oldName && box.includes(oldName)) return box.replace(oldName, newName);
-      return newName + accidental;
+      return box;
     };
     sharps[naturalPc] = newName;
     flats[naturalPc] = newName;
@@ -7320,6 +7387,19 @@
       flats[flatPc] = rewrite(table.flats[flatPc], "♭");
     }
     return { sharps, flats, rtl: table.rtl };
+  }
+
+  // How much one label must shrink to fit its own cell or balloon: never below
+  // floor. overflow: true means it is still too wide at floor (move a trailing
+  // ♯/♭ to a second line, then cut the name with "…"). A box with no width yet
+  // (hidden, not laid out) leaves the label at today's size.
+  function fitLabelScale(textWidth, availableWidth, floor = 0.7) {
+    if (!(textWidth > 0) || !(availableWidth > 0) || textWidth <= availableWidth) {
+      return { scale: 1, overflow: false };
+    }
+    const scale = availableWidth / textWidth;
+    if (scale >= floor) return { scale, overflow: false };
+    return { scale: floor, overflow: true };
   }
 
   const OVERLAY_QUOTES = [
@@ -8760,8 +8840,9 @@
         input.autocomplete = "off";
         input.spellcheck = false;
         input.setAttribute("autocorrect", "off");
-        // An empty box falls back to the English name, so show that as the hint.
-        input.placeholder = english;
+        // An empty box falls back to the English name, so show that as the
+        // hint, spelled exactly as the fallback is (ASCII # for sharps).
+        input.placeholder = (kind === "s" ? NOTE_NAMING_PRESETS.english.sharps : NOTE_NAMING_PRESETS.english.flats)[pc];
         input.dataset.kind = kind;
         input.dataset.pc = String(pc);
         input.setAttribute("aria-label", english + " name");
@@ -8914,6 +8995,8 @@
     updateTemperamentUiState();
     updateGridLabelsForAccidentals();
     updateNoteReadoutText();
+    // The sidebar's "Key=…" is read from the Transposition labels just rebuilt.
+    updateQuickState();
     highlightGridCell(lastHighlightedMidi, lastHighlightedCents);
     if (noteViewActive) {
       renderNoteView();
@@ -9006,17 +9089,82 @@
     attackSpeedValueEl.textContent = formatAttackSpeedText(attackMs);
   }
 
+  function gridLabelHtml(midi, { stacked = false } = {}) {
+    const octave = Math.floor(midi / 12) - 1;
+    return noteLabelHtml(getNoteNameForMidi(midi),
+      formatOctaveNumber(octave, currentSettings.octaveNumbering), activeNoteNaming.rtl, { stacked });
+  }
+
   function updateGridLabelsForAccidentals() {
     for (const midi in midiToCellEl) {
       const cell = midiToCellEl[midi];
       if (!cell) continue;
       const label = cell.querySelector(".note-label");
       if (!label) continue;
-      const midiNum = Number(midi);
-      const noteName = getNoteNameForMidi(midiNum);
-      const octave = Math.floor(midiNum / 12) - 1;
-      label.innerHTML = noteLabelHtml(noteName, formatOctaveNumber(octave, currentSettings.octaveNumbering), activeNoteNaming.rtl);
+      label.classList.remove("label-stacked");
+      label.style.removeProperty("--label-fit");
+      label.innerHTML = gridLabelHtml(Number(midi));
     }
+    scheduleGridLabelFit();
+  }
+
+  // Long names fit their own cell. Every label starts at today's size. As
+  // today, a column may widen a little for a wide label: English sharps on the
+  // narrowest phone widen theirs by about a quarter, and that look is kept.
+  // Only when a column would widen by more than GRID_COLUMN_STRETCH_LIMIT, or
+  // the grid would no longer fit, do the columns go back to their own shares
+  // (the widths the temperament gives them); then each label wider than its
+  // own cell is shrunk by itself (to no less than 0.7), and one still too wide
+  // gets the stacked layout (♯/♭ on a second line, then "…"). A long name
+  // never changes the size of any other label.
+  const GRID_COLUMN_STRETCH_LIMIT = 1.35;
+  let gridLabelFitFrame = 0;
+
+  function fitGridLabels() {
+    gridLabelFitFrame = 0;
+    if (!noteGrid) return;
+    const items = [];
+    // Writes first: every label back to today's size and layout...
+    noteGrid.classList.remove("labels-fitted");
+    for (const midi in midiToCellEl) {
+      const cell = midiToCellEl[midi];
+      const label = cell?.querySelector(".note-label");
+      if (!label) continue;
+      if (label.classList.contains("label-stacked")) {
+        label.classList.remove("label-stacked");
+        label.innerHTML = gridLabelHtml(Number(midi));
+      }
+      label.style.removeProperty("--label-fit");
+      items.push({ midi: Number(midi), cell, label });
+    }
+    // ...then the reads, so layout is computed once per step. A hidden grid
+    // (Note View) has no width; it is refitted when it is shown again.
+    const gridWidth = noteGrid.clientWidth;
+    if (!gridWidth) return;
+    const weights = getGridColumnWidths(gridLowestMidiC ?? 0);
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+    const stretched = items.some(({ midi, cell }) => {
+      const col = (((midi - (gridLowestMidiC ?? 0)) % 12) + 12) % 12;
+      return cell.offsetWidth > GRID_COLUMN_STRETCH_LIMIT * gridWidth * weights[col] / totalWeight;
+    });
+    if (!stretched && noteGrid.scrollWidth <= gridWidth + 1) return;
+    noteGrid.classList.add("labels-fitted");
+    for (const item of items) {
+      item.fit = fitLabelScale(item.label.getBoundingClientRect().width, item.cell.clientWidth);
+    }
+    // ...then the writes for the few labels that do not fit.
+    for (const { midi, label, fit } of items) {
+      if (fit.scale < 1) label.style.setProperty("--label-fit", String(Math.floor(fit.scale * 1000) / 1000));
+      if (fit.overflow) {
+        label.classList.add("label-stacked");
+        label.innerHTML = gridLabelHtml(midi, { stacked: true });
+      }
+    }
+  }
+
+  function scheduleGridLabelFit() {
+    if (gridLabelFitFrame) return;
+    gridLabelFitFrame = requestAnimationFrame(fitGridLabels);
   }
 
   function updateNoteReadoutText() {
@@ -9234,8 +9382,9 @@
       const text = opt ? opt.textContent : "";
       if (text) {
         const suffix = opt.dataset.suffix;
+        // Keeps the right-to-left isolate around a Hebrew name, so its ♯/♭
+        // stays on the left of the name.
         keyText = suffix !== undefined ? text.slice(0, text.length - suffix.length) : text.split(" ")[0];
-        keyText = keyText.replace(/[\u2067\u2069]/g, "");
       }
       keyText = `Key=${keyText.replace(/\s+/g,"")}`;
     }
@@ -11166,6 +11315,17 @@
     return `${writtenName} (concert ${names[concertPc]})`;
   }
 
+  // getPitchCenterLabel for display: only the note names are isolated, so with
+  // a right-to-left naming "(concert …)" keeps its left-to-right order.
+  function getPitchCenterDisplayLabel(pc = getPitchCenterPc()) {
+    const names = getNoteNamesForMode(accidentalMode);
+    const writtenName = noteText(names[pc] ?? "C");
+    const offset = getTransposeOffset();
+    if (!offset) return writtenName;
+    const concertPc = ((pc + offset) % 12 + 12) % 12;
+    return `${writtenName} (concert ${noteText(names[concertPc])})`;
+  }
+
   function rebuildPitchCenterSelectOptions(selectedPc = getPitchCenterPc()) {
     const value = String(((selectedPc % 12) + 12) % 12);
     for (const sel of [tempEditorCenterSelect, bannerPitchCenterSelect]) {
@@ -11175,7 +11335,7 @@
       for (const pc of [8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9]) {
         const opt = document.createElement("option");
         opt.value = String(pc);
-        opt.textContent = noteText(getPitchCenterLabel(pc));
+        opt.textContent = getPitchCenterDisplayLabel(pc);
         sel.appendChild(opt);
       }
       sel.value = value;
@@ -11305,7 +11465,7 @@
       tempEditorCenterSelect.value = centerPc;
     }
     if (tempEditorCenterName) {
-      tempEditorCenterName.textContent = noteText(getPitchCenterLabel());
+      tempEditorCenterName.textContent = getPitchCenterDisplayLabel();
     }
     if (tempEditorA4) {
       tempEditorA4.textContent = `A4=${currentSettings?.a4 ?? A4 ?? 440}`;
@@ -11687,7 +11847,7 @@
       if (tempId === "equal") {
         dbgTemperament.textContent = "Equal Temperament";
       } else {
-        dbgTemperament.textContent = `${getTemperamentLabel()} (center ${noteText(getPitchCenterLabel())})`;
+        dbgTemperament.textContent = `${getTemperamentLabel()} (center ${getPitchCenterDisplayLabel()})`;
       }
     }
 
@@ -11931,6 +12091,8 @@
     if (!noteGrid) return;
     const widths = getGridColumnWidths(gridLowestMidiC ?? 0);
     noteGrid.style.gridTemplateColumns = widths.map(w => `${w.toFixed(4)}fr`).join(" ");
+    // Columns can change width without the grid changing size.
+    scheduleGridLabelFit();
   }
 
   function buildGrid({ preserveStain = true } = {}) {
@@ -11974,8 +12136,6 @@
     for (let rowStartMidi of rowsReversed) {
       for (let i = 0; i < 12; i++) {
         const midiVal = rowStartMidi + i;
-        const noteName = getNoteNameForMidi(midiVal);
-        const octave   = Math.floor(midiVal / 12) - 1;
 
         const cell = document.createElement("div");
         cell.className = "grid-cell";
@@ -11983,7 +12143,7 @@
 
         const label = document.createElement("span");
         label.className = "note-label";
-        label.innerHTML = noteLabelHtml(noteName, formatOctaveNumber(octave, currentSettings.octaveNumbering), activeNoteNaming.rtl);
+        label.innerHTML = gridLabelHtml(midiVal);
         cell.appendChild(label);
 
         const indicator = document.createElement("div");
@@ -11999,6 +12159,7 @@
     }
 
     cellState = nextCellState;
+    scheduleGridLabelFit();
     markNoteViewDataDirty();
     recalcNoteViewPaintState();
 
@@ -12809,6 +12970,14 @@
     }, { passive: true });
   }
 
+  // Window resize, Mini UI, the sidebar, and the grid coming back from Note
+  // View all change the cells' widths: refit the labels.
+  if (noteGrid && typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => scheduleGridLabelFit()).observe(noteGrid);
+  } else {
+    window.addEventListener("resize", () => scheduleGridLabelFit(), { passive: true });
+  }
+
   if (noteViewContainer && typeof ResizeObserver !== "undefined") {
     const noteViewResizeObserver = new ResizeObserver(() => {
       scheduleNoteViewResizeRender();
@@ -12866,6 +13035,21 @@
     }
 
     return maxX + rightMargin;
+  }
+
+  // Note View names fit their own balloon or ribbon the way grid labels fit
+  // their cells (fitLabelScale): shrink by itself to no less than 0.7, then cut
+  // the name with "…" (at least one character is kept). measure(scale, text)
+  // gives the drawn width of the label with that name text at that scale.
+  function fitNoteViewName(text, availableWidth, measure) {
+    const fit = fitLabelScale(measure(1, text), availableWidth);
+    const chars = Array.from(text);
+    if (!fit.overflow || chars.length <= 1) return { scale: fit.scale, text };
+    for (let n = chars.length - 1; n > 1; n--) {
+      const cut = chars.slice(0, n).join("") + "\u2026";
+      if (measure(fit.scale, cut) <= availableWidth) return { scale: fit.scale, text: cut };
+    }
+    return { scale: fit.scale, text: chars[0] + "\u2026" };
   }
 
   function renderRibbonsNotes(ctx, mergedNotes, params) {
@@ -13081,17 +13265,29 @@
       ctx.shadowOffsetY = 0;
 
       const noteName = getNoteNameForMidi(midi, accidentalMode);
-      const fontSize = Math.round(balloonRadius * 0.8);
-      ctx.font = `bold ${fontSize}px sans-serif`;
+      const baseFontSize = Math.round(balloonRadius * 0.8);
+      ctx.font = `bold ${baseFontSize}px sans-serif`;
 
       // Check for accidentals (sharp or flat) and render as two lines
       const prevDirection = ctx.direction;
       ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
-      const { base: letter, accidental: rawAccidental } = splitNoteName(noteName);
+      const { base: rawLetter, accidental: rawAccidental } = splitNoteName(noteName);
+      // The accidental has its own line, so only the name must fit the ribbon,
+      // inside its 2 px border. A short ribbon always allows 0.8 radius, the
+      // width of the shortest ribbon: room for any one English letter, so
+      // English names are never shrunk.
+      const nameRoom = Math.max(ribbonWidth - 4, ribbonWidth * 0.8, balloonRadius * 0.8);
+      const fitted = fitNoteViewName(rawAccidental ? rawLetter : noteName, nameRoom, (scale, text) => {
+        ctx.font = `bold ${baseFontSize * scale}px sans-serif`;
+        return ctx.measureText(text).width;
+      });
+      const fontSize = baseFontSize * fitted.scale;
+      ctx.font = `bold ${fontSize}px sans-serif`;
       if (rawAccidental) {
+        const letter = fitted.text;
         const accidental = rawAccidental === "♭" ? "♭" : "♯";
         const lineSpacing = fontSize * 0.9;
-        const accidentalSize = Math.round(balloonRadius * 0.68);
+        const accidentalSize = Math.round(balloonRadius * 0.68) * fitted.scale;
 
         // Draw letter on top line
         ctx.font = `bold ${fontSize}px sans-serif`;
@@ -13102,7 +13298,7 @@
         ctx.fillText(accidental, ribbonCenterX, yPos + lineSpacing / 2 + fontSize * 0.12);
       } else {
         // No accidental - single line centered
-        ctx.fillText(noteName, ribbonCenterX, yPos);
+        ctx.fillText(fitted.text, ribbonCenterX, yPos);
       }
       ctx.direction = prevDirection;
 
@@ -13327,20 +13523,56 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
 
-        ctx.font = `bold ${Math.round(balloonRadius * 0.8)}px sans-serif`;
+        const nameFontSize = Math.round(balloonRadius * 0.8);
+        const flatFontSize = Math.round(balloonRadius * 0.72);
         const noteName = getNoteNameForMidi(midi, accidentalMode);
         const prevDirection = ctx.direction;
         ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
         const { base: letter, accidental } = splitNoteName(noteName);
-        if (accidental === "♭") {
-          // Flats sit beside the letter; right-to-left names put the flat on the left.
+        const nameY = yPos - balloonRadius * 0.1 + 4;
+        const isFlat = accidental === "♭";
+        // Flats sit beside the name. A one-letter English name (none is wider
+        // than 0.8 em) keeps the old, tucked-in spacing; a wider name and its
+        // flat are set side by side by their inked shapes (the ♭ glyph has wide
+        // margins), a small gap apart, centred together.
+        const layoutName = (scale, text) => {
+          ctx.font = `bold ${nameFontSize * scale}px sans-serif`;
+          if (!isFlat) return { width: ctx.measureText(text + accidental).width };
+          const nameMetrics = ctx.measureText(text);
+          const nameWidth = nameMetrics.width;
+          ctx.font = `bold ${flatFontSize * scale}px sans-serif`;
+          const flatMetrics = ctx.measureText(accidental);
+          const flatWidth = flatMetrics.width;
+          if (nameWidth > nameFontSize * scale * 0.8) {
+            const gap = nameFontSize * scale * 0.2;
+            const width = nameMetrics.actualBoundingBoxLeft + nameMetrics.actualBoundingBoxRight + gap +
+              flatMetrics.actualBoundingBoxLeft + flatMetrics.actualBoundingBoxRight;
+            const nameOffset = -width / 2 + nameMetrics.actualBoundingBoxLeft;
+            const flatOffset = nameOffset + nameMetrics.actualBoundingBoxRight + gap + flatMetrics.actualBoundingBoxLeft;
+            return { width, nameOffset, flatOffset };
+          }
+          const nameOffset = -flatFontSize * scale * 0.2;
+          const flatOffset = flatFontSize * scale * 0.35;
+          const left = Math.min(nameOffset - nameWidth / 2, flatOffset - flatWidth / 2);
+          const right = Math.max(nameOffset + nameWidth / 2, flatOffset + flatWidth / 2);
+          return { width: right - left, nameOffset, flatOffset };
+        };
+        // About the inner width of the balloon where the name sits; a short
+        // note's balloon is narrow, so never count it as less than 1.8 radii.
+        const nameRoom = Math.max(1.8 * balloonRadius, 1.7 * horizontalRadius);
+        const fitted = fitNoteViewName(letter, nameRoom,
+          (scale, text) => layoutName(scale, text).width);
+        if (isFlat) {
+          // Right-to-left names put the flat on the left.
           const side = activeNoteNaming.rtl ? -1 : 1;
-          const accidentalSize = Math.round(balloonRadius * 0.72);
-          ctx.fillText(letter, xPos - side * accidentalSize * 0.2, yPos - balloonRadius * 0.1 + 4);
-          ctx.font = `bold ${accidentalSize}px sans-serif`;
-          ctx.fillText(accidental, xPos + side * accidentalSize * 0.35, yPos - balloonRadius * 0.1 + 4);
+          const { nameOffset, flatOffset } = layoutName(fitted.scale, fitted.text);
+          ctx.font = `bold ${nameFontSize * fitted.scale}px sans-serif`;
+          ctx.fillText(fitted.text, xPos + side * nameOffset, nameY);
+          ctx.font = `bold ${flatFontSize * fitted.scale}px sans-serif`;
+          ctx.fillText(accidental, xPos + side * flatOffset, nameY);
         } else {
-          ctx.fillText(noteName, xPos, yPos - balloonRadius * 0.1 + 4);
+          ctx.font = `bold ${nameFontSize * fitted.scale}px sans-serif`;
+          ctx.fillText(fitted.text + accidental, xPos, nameY);
         }
         ctx.direction = prevDirection;
 

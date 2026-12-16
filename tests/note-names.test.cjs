@@ -11,7 +11,8 @@ const TARGETS = (process.env.TONEMAP_TARGETS || 'beta-451.html').split(',').map(
 const CONSTS = ['NOTE_NAMES_SHARP', 'NOTE_NAMES_FLAT_DISPLAY', 'NOTE_NAMING_CUSTOM_ID',
   'NOTE_NAME_MAX_LENGTH', 'OCTAVE_NUMBERING_MODES', 'NATURAL_PCS'];
 const FUNCS = ['normalizeCustomNoteNames', 'getNoteNamingTable', 'normalizeNoteNamingSettings',
-  'formatOctaveNumber', 'splitNoteName', 'isolateRtl', 'noteLabelHtml', 'renameNaturalInTable'];
+  'formatOctaveNumber', 'splitNoteName', 'isolateRtl', 'noteLabelHtml', 'renameNaturalInTable',
+  'fitLabelScale'];
 
 const EXPECTED = {
   english:  { sharps: ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],
@@ -185,6 +186,23 @@ for (const target of TARGETS) {
     assert.equal(a.noteLabelHtml('<b>&"', '4', false), '&lt;b&gt;&amp;&quot;<sup>4</sup>');
   });
 
+  t('noteLabelHtml stacked (too wide for its cell)', () => {
+    const a = load(source);
+    const st = { stacked: true };
+    assert.equal(a.noteLabelHtml('Соль♯', '4', false, st),
+      '<span class="note-stack"><span class="note-base">Соль</span><span class="note-acc">♯</span></span><sup>4</sup>');
+    assert.equal(a.noteLabelHtml('Si♭', '', false, st),
+      '<span class="note-stack"><span class="note-base">Si</span><span class="note-acc"><span class="flat-sym">♭</span></span></span>');
+    assert.equal(a.noteLabelHtml('ABCDE', '4', false, st),
+      '<span class="note-stack"><span class="note-base">ABCDE</span></span><sup>4</sup>');
+    assert.equal(a.noteLabelHtml('סול♯', '4', true, st),
+      '<bdi dir="rtl" class="note-stack"><span class="note-base">סול</span><span class="note-acc">♯</span></bdi><sup>4</sup>');
+    assert.equal(a.noteLabelHtml('<&>#', '4', false, st),
+      '<span class="note-stack"><span class="note-base">&lt;&amp;&gt;</span><span class="note-acc">#</span></span><sup>4</sup>');
+    // The default layout is unchanged by the option's existence.
+    assert.equal(a.noteLabelHtml('D♭', '4', false, { stacked: false }), a.noteLabelHtml('D♭', '4', false));
+  });
+
   t('renameNaturalInTable', () => {
     const a = load(source);
     const sol = plain(a.NOTE_NAMING_PRESETS.solfege);
@@ -204,9 +222,61 @@ for (const target of TARGETS) {
     const g = plain(a.renameNaturalInTable(ger, 0, 'X', new Set()));
     assert.equal(g.sharps[1], 'Xis');
     assert.equal(g.flats[11], 'H');
+    // A derived box that neither is empty nor holds the old name is left alone.
     const odd = plain(a.NOTE_NAMING_PRESETS.english);
     odd.sharps[1] = 'zz';
-    assert.equal(plain(a.renameNaturalInTable(odd, 0, 'Q', new Set())).sharps[1], 'Q♯');
+    assert.equal(plain(a.renameNaturalInTable(odd, 0, 'Q', new Set())).sharps[1], 'zz');
+    const h = plain(a.renameNaturalInTable(ger, 11, 'X', new Set()));
+    assert.equal(h.sharps[11], 'X');
+    assert.equal(h.flats[11], 'X');
+    assert.equal(h.flats[10], 'B', 'B is not built from H');
+    // An empty derived box is filled from the new name.
+    const blank = plain(a.NOTE_NAMING_PRESETS.solfege);
+    blank.sharps[3] = '';
+    blank.flats[1] = '';
+    const filled = plain(a.renameNaturalInTable(blank, 2, 'Ré', new Set()));
+    assert.equal(filled.sharps[3], 'Ré♯');
+    assert.equal(filled.flats[1], 'Ré♭');
+  });
+
+  t('renameNaturalInTable: emptying a natural blanks the accidentals built from it', () => {
+    const a = load(source);
+    const sol = plain(a.NOTE_NAMING_PRESETS.solfege);
+    const empty = plain(a.renameNaturalInTable(sol, 2, '', new Set()));
+    assert.equal(empty.sharps[2], '');
+    assert.equal(empty.flats[2], '');
+    assert.equal(empty.sharps[3], '', 'Re♯ box falls back to English');
+    assert.equal(empty.flats[1], '', 'Re♭ box falls back to English');
+    assert.equal(empty.sharps[1], 'Do♯', 'other accidentals untouched');
+    assert.equal(empty.flats[3], 'Mi♭', 'other accidentals untouched');
+    // Spaces only count as empty.
+    assert.equal(plain(a.renameNaturalInTable(sol, 2, '  ', new Set())).sharps[3], '');
+    // Hand-edited boxes keep their text.
+    const kept = plain(a.renameNaturalInTable(sol, 2, '', new Set(['s3'])));
+    assert.equal(kept.sharps[3], 'Re♯');
+    assert.equal(kept.flats[1], '');
+    // Typing a name again fills the blanked boxes.
+    const again = plain(a.renameNaturalInTable(empty, 2, 'R', new Set()));
+    assert.equal(again.sharps[3], 'R♯');
+    assert.equal(again.flats[1], 'R♭');
+    // Shown with the English fallback, not a lone accidental.
+    const shown = a.getNoteNamingTable('custom', empty);
+    assert.equal(shown.sharps[3], 'D#');
+    assert.equal(shown.flats[1], 'D♭');
+  });
+
+  t('fitLabelScale', () => {
+    const a = load(source);
+    assert.deepEqual(plain(a.fitLabelScale(50, 100)), { scale: 1, overflow: false });
+    assert.deepEqual(plain(a.fitLabelScale(100, 100)), { scale: 1, overflow: false });
+    assert.deepEqual(plain(a.fitLabelScale(125, 100)), { scale: 0.8, overflow: false });
+    assert.deepEqual(plain(a.fitLabelScale(200, 100)), { scale: 0.7, overflow: true });
+    assert.deepEqual(plain(a.fitLabelScale(0, 0)), { scale: 1, overflow: false });
+    // Exactly at the floor still fits; a custom floor is honoured.
+    assert.deepEqual(plain(a.fitLabelScale(100, 70)), { scale: 0.7, overflow: false });
+    assert.deepEqual(plain(a.fitLabelScale(200, 100, 0.5)), { scale: 0.5, overflow: false });
+    // Not laid out yet (hidden): leave the label at today's size.
+    assert.deepEqual(plain(a.fitLabelScale(40, 0)), { scale: 1, overflow: false });
   });
 
   t('display names follow the active table and accidental mode', () => {
