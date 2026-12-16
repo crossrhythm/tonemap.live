@@ -2663,8 +2663,10 @@
 
   #optRowsStart { order: 6; }
   #optAccidentals { order: 7; }
-  #optNoteViewStyle { order: 8; }
-  #optNeedleDirection { order: 9; }
+  #optNoteNames { order: 8; }
+  #optOctaveNumbers { order: 8; }
+  #optNoteViewStyle { order: 10; }
+  #optNeedleDirection { order: 11; }
 
   /* Last row of Core Tuning. Same order as Stretch Tuning; equal orders keep
      document order, and this field comes after Stretch in the markup. */
@@ -4640,6 +4642,41 @@
           </div>
         </div>
 
+        <div class="option-field" id="optNoteNames">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamingSelect">Note Names</label>
+            <button class="info-btn" type="button" data-info-key="noteNames" aria-label="Learn about Note Names">i</button>
+          </div>
+          <div class="opt-control temperament-control">
+            <select id="noteNamingSelect"></select>
+            <button id="noteNamesCustomBtn" class="temperament-custom-btn" type="button"
+                    aria-pressed="false" aria-haspopup="dialog" title="Customize Note Names">Customize&hellip;</button>
+          </div>
+        </div>
+
+        <div class="option-field" id="optOctaveNumbers">
+          <div class="opt-label-row">
+            <label class="opt-label" for="octaveNumberingStandard">Octave numbers</label>
+            <button class="info-btn" type="button" data-info-key="octaveNumbers" aria-label="Learn about Octave numbers">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap" role="radiogroup" aria-label="Octave numbers">
+              <div class="theme-mode-item">
+                <input id="octaveNumberingStandard" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="standard" />
+                <label class="theme-mode-label" for="octaveNumberingStandard">Standard (C4)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="octaveNumberingFrench" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="french" />
+                <label class="theme-mode-label" for="octaveNumberingFrench">French (Do3)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="octaveNumberingOff" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="off" />
+                <label class="theme-mode-label" for="octaveNumberingOff">Off</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="option-field" id="optRowsStart">
           <div class="opt-label-row">
             <label class="opt-label" for="rowStartSelect">Rows start with note</label>
@@ -5405,6 +5442,9 @@
   const sensitivityModeInputs = Array.from(document.querySelectorAll('input[name="sensitivityMode"]'));
   const noteViewStyleModeInputs = Array.from(document.querySelectorAll('input[name="noteViewStyleMode"]'));
   const accidentalModeInputs = Array.from(document.querySelectorAll('input[name="accidentalMode"]'));
+  const noteNamingSelect = document.getElementById("noteNamingSelect");
+  const noteNamesCustomBtn = document.getElementById("noteNamesCustomBtn");
+  const octaveNumberingInputs = Array.from(document.querySelectorAll('input[name="octaveNumberingMode"]'));
   const needleDirectionModeInputs = Array.from(document.querySelectorAll('input[name="needleDirectionMode"]'));
   const optionsPaletteBtn = document.getElementById("optionsPaletteBtn");
   const paletteToOptionsBtn = document.getElementById("paletteToOptionsBtn");
@@ -7637,6 +7677,25 @@
       summary: "Switches note labels between sharps and flats.",
       detail: "Match the display to your key signature."
     },
+    noteNames: {
+      title: "Note Names",
+      summary: "Chooses how notes are written: English letters, Do Re Mi, German, Cyrillic, Hebrew, Japanese, Korean, or your own names.",
+      detail: [
+        "• Only the labels change. Pitch detection and tuning are the same in every naming.",
+        "• Do Re Mi is fixed Do: Do is always C, whatever the key.",
+        "• German: B is B♭, and H is B♮.",
+        "• Customize: type your own name for each of the 12 notes, with separate sharp and flat spellings."
+      ]
+    },
+    octaveNumbers: {
+      title: "Octave numbers",
+      summary: "Chooses how the octave number after a note is counted, or hides it.",
+      detail: [
+        "• Standard: middle C is C4 and 440 Hz is A4.",
+        "• French: middle C is Do3 and 440 Hz is La3.",
+        "• Off: notes are shown without octave numbers."
+      ]
+    },
     rowStart: {
       title: "Rows start with note",
       summary: "Changes the note that starts each row.",
@@ -8457,7 +8516,7 @@
     return isolateRtl(name, activeNoteNaming.rtl);
   }
 
-  function setNoteNaming(naming, customNames = currentSettings.customNoteNames, { skipPersist = false } = {}) {
+  function setNoteNaming(naming, customNames = currentSettings.customNoteNames, { skipPersist = false, skipRefresh = false } = {}) {
     const next = normalizeNoteNamingSettings({
       noteNaming: naming,
       customNoteNames: customNames,
@@ -8467,14 +8526,37 @@
     currentSettings.customNoteNames = next.customNoteNames;
     activeNoteNaming = getNoteNamingTable(next.noteNaming, next.customNoteNames);
     if (!skipPersist) persistSettings(currentSettings);
-    refreshNoteNameDisplays();
+    if (!skipRefresh) refreshNoteNameDisplays();
   }
 
-  function setOctaveNumbering(mode, { skipPersist = false } = {}) {
+  function setOctaveNumbering(mode, { skipPersist = false, skipRefresh = false } = {}) {
     currentSettings.octaveNumbering = OCTAVE_NUMBERING_MODES.includes(mode) ? mode : "standard";
     if (!skipPersist) persistSettings(currentSettings);
-    refreshNoteNameDisplays();
+    if (!skipRefresh) refreshNoteNameDisplays();
   }
+
+  // Syncs the Note Names select, its Customize button and the Octave numbers radios.
+  function updateNoteNamingUI() {
+    if (noteNamingSelect) {
+      if (!noteNamingSelect.options.length) {
+        for (const [key, preset] of Object.entries(NOTE_NAMING_PRESETS)) {
+          noteNamingSelect.add(new Option(preset.label, key));
+        }
+        noteNamingSelect.add(new Option("Custom\u2026", NOTE_NAMING_CUSTOM_ID));
+      }
+      noteNamingSelect.value = currentSettings.noteNaming;
+    }
+    if (noteNamesCustomBtn) {
+      noteNamesCustomBtn.setAttribute("aria-pressed",
+        currentSettings.noteNaming === NOTE_NAMING_CUSTOM_ID ? "true" : "false");
+    }
+    for (const input of octaveNumberingInputs) {
+      input.checked = input.value === currentSettings.octaveNumbering;
+    }
+  }
+
+  // Task 4 replaces this with the Custom Note Names dialog.
+  function openNoteNamesEditor({ seedFrom } = {}) {}
 
   // Rewrites the leading key of each Transposition option in the active naming.
   function updateTranspositionLabels() {
@@ -8491,6 +8573,7 @@
   }
 
   function refreshNoteNameDisplays() {
+    updateNoteNamingUI();
     rebuildRowStartSelectOptions();
     rebuildLowNoteSelectOptions();
     rebuildPitchCenterSelectOptions();
@@ -9069,11 +9152,9 @@
         JSON.stringify(settings.customNoteNames ?? null) !== JSON.stringify(namingNorm.customNoteNames)) {
       needsPersist = true;
     }
-    currentSettings.noteNaming = namingNorm.noteNaming;
-    currentSettings.customNoteNames = namingNorm.customNoteNames;
-    currentSettings.octaveNumbering = namingNorm.octaveNumbering;
-    setNoteNaming(namingNorm.noteNaming, namingNorm.customNoteNames, { skipPersist: true });
-    setOctaveNumbering(namingNorm.octaveNumbering, { skipPersist: true });
+    // The setAccidentalMode call below refreshes every note-name display once.
+    setNoteNaming(namingNorm.noteNaming, namingNorm.customNoteNames, { skipPersist: true, skipRefresh: true });
+    setOctaveNumbering(namingNorm.octaveNumbering, { skipPersist: true, skipRefresh: true });
 
     const originalAccidental = settings.accidentalMode;
     const accidentalVal = originalAccidental === "flats" ? "flats" : "sharps";
@@ -15364,6 +15445,29 @@
     input.addEventListener("change", () => {
       if (!input.checked) return;
       setAccidentalMode(input.value);
+    });
+  }
+
+  if (noteNamingSelect) {
+    noteNamingSelect.addEventListener("change", () => {
+      const value = noteNamingSelect.value;
+      if (value === NOTE_NAMING_CUSTOM_ID && !currentSettings.customNoteNames) {
+        // The editor decides whether Custom sticks; keep showing the previous naming until it does.
+        const previous = currentSettings.noteNaming;
+        updateNoteNamingUI();
+        openNoteNamesEditor({ seedFrom: previous });
+      } else {
+        setNoteNaming(value);
+      }
+    });
+  }
+  if (noteNamesCustomBtn) {
+    noteNamesCustomBtn.addEventListener("click", () => openNoteNamesEditor());
+  }
+  for (const input of octaveNumberingInputs) {
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      setOctaveNumbering(input.value);
     });
   }
 
