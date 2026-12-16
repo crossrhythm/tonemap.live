@@ -7398,10 +7398,10 @@
     // Only boxes built from the natural follow it: an empty box is filled from
     // the new name, a box holding the old name has it replaced, and anything
     // else (e.g. German B, which is not built from H) is left alone. Emptying
-    // the natural empties its boxes too, so they show the English names
-    // instead of a lone ♯/♭.
+    // the natural empties only the boxes built from it, so they show the
+    // English names instead of a lone ♯/♭; German B stays B.
     const rewrite = (box, accidental) => {
-      if (newName.trim() === "") return "";
+      if (newName.trim() === "") return (box === "" || (oldName && box.includes(oldName))) ? "" : box;
       if (box === "") return newName + accidental;
       if (oldName && box.includes(oldName)) return box.replace(oldName, newName);
       return box;
@@ -9312,14 +9312,22 @@
     return 2 * Math.max(0, Math.min(centre - leftBound, rightBound - centre));
   }
 
+  // What the fit depends on: the readout's text and classes, leaving out the
+  // note-tight class the fit itself adds (else the "…" case would never match
+  // and would redo layout every frame).
+  function noteReadoutFitKeyNow() {
+    const classes = [...noteEl.classList].filter((name) => name !== "note-tight");
+    return classes.join(" ") + "|" + noteEl.textContent;
+  }
+
   function fitNoteReadout({ force = false } = {}) {
     if (!noteEl || !pitchBlockFixedSlot) return;
-    const key = noteEl.className + "|" + noteEl.textContent;
+    const key = noteReadoutFitKeyNow();
     if (!force && key === noteReadoutFitKey) return;
+    noteReadoutFitKey = key;
     noteEl.classList.remove("note-tight");
     noteEl.style.removeProperty("--note-fit");
     noteEl.style.removeProperty("max-width");
-    noteReadoutFitKey = noteEl.className + "|" + noteEl.textContent;
     if (noteEl.classList.contains("note-status-mode") || !noteLetterEl?.textContent) return;
     const room = noteReadoutRoom();
     const fit = fitLabelScale(noteEl.getBoundingClientRect().width, room, READOUT_FIT_FLOOR);

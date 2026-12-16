@@ -265,6 +265,24 @@ for (const target of TARGETS) {
     assert.equal(shown.flats[1], 'D♭');
   });
 
+  t('renameNaturalInTable: emptying a natural leaves boxes not built from it', () => {
+    const a = load(source);
+    const ger = plain(a.NOTE_NAMING_PRESETS.german);
+    // German B is not built from H, so emptying H keeps it.
+    const emptied = plain(a.renameNaturalInTable(ger, 11, '', new Set()));
+    assert.equal(emptied.sharps[11], '');
+    assert.equal(emptied.flats[11], '');
+    assert.equal(emptied.flats[10], 'B');
+    // The editor calls this on every keystroke: backspace H to nothing, then type X.
+    const retyped = plain(a.renameNaturalInTable(emptied, 11, 'X', new Set()));
+    assert.equal(retyped.sharps[11], 'X');
+    assert.equal(retyped.flats[10], 'B', 'B survives backspace-then-retype');
+    // A box built from the natural still empties with it (German C → Cis).
+    const c = plain(a.renameNaturalInTable(ger, 0, '', new Set()));
+    assert.equal(c.sharps[1], '');
+    assert.equal(c.flats[11], 'H', 'H is a natural, never rewritten');
+  });
+
   t('fitLabelScale', () => {
     const a = load(source);
     assert.deepEqual(plain(a.fitLabelScale(50, 100)), { scale: 1, overflow: false });
@@ -356,5 +374,56 @@ for (const target of TARGETS) {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  t('fitNoteReadout: measures only when the text, classes or slot width change', () => {
+    // The real readout-fit code, run against a fake readout that counts layout reads.
+    const grab = (re, what) => { const m = source.match(re); assert.ok(m, `Missing ${what}`); return m[0]; };
+    const fn = (name) => grab(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'), name);
+    const code = [
+      grab(/^  let noteReadoutFitKey = .*;/m, 'noteReadoutFitKey'),
+      grab(/^  const NOTE_READOUT_EDGE_OVERHANG_PX = .*;/m, 'NOTE_READOUT_EDGE_OVERHANG_PX'),
+      grab(/^  const READOUT_FIT_FLOOR = .*;/m, 'READOUT_FIT_FLOOR'),
+      fn('fitLabelScale'), fn('noteReadoutRoom'), fn('noteReadoutFitKeyNow'), fn('fitNoteReadout'),
+    ].join('\n');
+    let reads = 0;
+    const rect = (left, width, top = 0, height = 40) => () => { reads++; return { left, right: left + width, width, top, bottom: top + height, height }; };
+    const classes = new Set();
+    const props = {};
+    const noteEl = {
+      textContent: 'WWWWW4',
+      classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c),
+        [Symbol.iterator]: () => classes[Symbol.iterator]() },
+      // Full size 400 px wide: too wide even at the 0.5 floor for a 100 px slot.
+      style: { setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; }, set maxWidth(v) { props.maxWidth = v; } },
+      getBoundingClientRect: () => { reads++; const w = 400 * Number(props['--note-fit'] || 1); return { left: 0, right: w, width: w, top: 0, bottom: 40, height: 40 }; },
+    };
+    const slot = { getBoundingClientRect: rect(0, 100) };
+    slot.parentElement = { getBoundingClientRect: rect(0, 100), children: [slot] };
+    const ctx = vm.createContext({ noteEl, noteLetterEl: { textContent: 'WWWWW' }, pitchBlockFixedSlot: slot });
+    vm.runInContext(code + '\nthis.fit = fitNoteReadout;', ctx);
+
+    ctx.fit();
+    assert.ok(reads > 0, 'first call measures');
+    assert.ok(classes.has('note-tight'), 'WWWWW is still too wide at 0.5: "…"');
+    assert.equal(props['--note-fit'], '0.5');
+    // Every animation frame calls it again: the "…" case must not measure again.
+    reads = 0;
+    for (let frame = 0; frame < 60; frame++) ctx.fit();
+    assert.equal(reads, 0, 'no layout reads while nothing changed');
+    assert.ok(classes.has('note-tight'), 'the fit stays applied');
+    // A slot resize (ResizeObserver → force) and a new name both refit.
+    ctx.fit({ force: true });
+    assert.ok(reads > 0, 'force refits');
+    reads = 0;
+    noteEl.textContent = 'Sol4';
+    ctx.noteLetterEl.textContent = 'Sol';
+    ctx.fit();
+    assert.ok(reads > 0, 'a new name refits');
+    // A class change (e.g. a right-to-left naming) refits too.
+    reads = 0;
+    classes.add('note-rtl');
+    ctx.fit();
+    assert.ok(reads > 0, 'a class change refits');
   });
 }
