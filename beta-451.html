@@ -542,6 +542,14 @@
     border-radius: 0.35rem;
   }
 
+  /* Safari on iPhone zooms the page into a text box under 16 px, so touch
+     devices get 16 px boxes. Desktop keeps 0.85rem. */
+  @media (pointer: coarse) {
+    .note-names-rows input[type="text"] {
+      font-size: 16px;
+    }
+  }
+
   .note-names-rows input[type="text"]:focus {
     outline: none;
     border-color: var(--accent-green);
@@ -7316,11 +7324,24 @@
   const OCTAVE_NUMBERING_MODES = ["standard", "french", "off"];
   const NATURAL_PCS = [0, 2, 4, 5, 7, 9, 11];
 
+  // Up to NOTE_NAME_MAX_LENGTH characters. A longer name that ends in ♯/♭ keeps
+  // the accidental and gives up letters of the name instead (Сольф♯ → Соль♯),
+  // so a sharp or flat is never saved as its natural.
+  function fitNoteNameLength(name) {
+    const text = String(name).trim();
+    if (text.length <= NOTE_NAME_MAX_LENGTH) return text;
+    const last = text.charAt(text.length - 1);
+    if (last === "♯" || last === "♭") {
+      return text.slice(0, NOTE_NAME_MAX_LENGTH - 1).trimEnd() + last;
+    }
+    return text.slice(0, NOTE_NAME_MAX_LENGTH);
+  }
+
   function normalizeCustomNoteNames(value) {
     if (!value || typeof value !== "object") return null;
     if (!Array.isArray(value.sharps) || !Array.isArray(value.flats)) return null;
     if (value.sharps.length !== 12 || value.flats.length !== 12) return null;
-    const clean = (item) => (typeof item === "string" ? item.trim().slice(0, NOTE_NAME_MAX_LENGTH) : "");
+    const clean = (item) => (typeof item === "string" ? fitNoteNameLength(item) : "");
     const sharps = value.sharps.map(clean);
     const flats = value.flats.map(clean);
     NATURAL_PCS.forEach((pc) => { flats[pc] = sharps[pc]; });
@@ -7403,6 +7424,12 @@
     return html;
   }
 
+  // Deleting the saved custom names: someone using them goes back to English;
+  // someone on a preset keeps it.
+  function namingAfterCustomDelete(naming) {
+    return naming === NOTE_NAMING_CUSTOM_ID ? "english" : naming;
+  }
+
   function renameNaturalInTable(table, naturalPc, newName, handEdited) {
     const sharps = table.sharps.slice();
     const flats = table.flats.slice();
@@ -7413,10 +7440,16 @@
     // else (e.g. German B, which is not built from H) is left alone. Emptying
     // the natural empties only the boxes built from it, so they show the
     // English names instead of a lone ♯/♭; German B stays B.
+    // A derived box is kept to the saved length the way Apply keeps it
+    // (fitNoteNameLength: Solla → Soll♯), so the editor shows what is saved,
+    // and a box equal to the old name's derived form follows the natural
+    // (Soll♯ goes back to Sol♯ when Solla is shortened to Sol).
+    const derived = (name, accidental) => fitNoteNameLength(name + accidental);
     const rewrite = (box, accidental) => {
-      if (newName.trim() === "") return (box === "" || (oldName && box.includes(oldName))) ? "" : box;
-      if (box === "") return newName + accidental;
-      if (oldName && box.includes(oldName)) return box.replace(oldName, newName);
+      const fromOld = !!oldName && (box === derived(oldName, accidental) || box.includes(oldName));
+      if (newName.trim() === "") return (box === "" || fromOld) ? "" : box;
+      if (box === "" || (oldName && box === derived(oldName, accidental))) return derived(newName, accidental);
+      if (oldName && box.includes(oldName)) return fitNoteNameLength(box.replace(oldName, newName));
       return box;
     };
     sharps[naturalPc] = newName;
@@ -8926,9 +8959,9 @@
     for (const input of noteNamesEditorRows.querySelectorAll("input[data-pc]")) {
       const list = input.dataset.kind === "s" ? noteNamesWorking.sharps : noteNamesWorking.flats;
       if (input !== active) input.value = list[Number(input.dataset.pc)] ?? "";
-      // A rewritten accidental can outgrow the box (e.g. a 5-letter natural plus
-      // ♯). Only the first 5 characters are saved; flag it rather than cut it,
-      // so shortening the natural again brings the ♯ back.
+      // Derived accidentals are already kept to the saved length
+      // (fitNoteNameLength), so this is only a safety net for a box that is
+      // somehow longer than what Apply keeps.
       const tooLong = input.value.trim().length > NOTE_NAME_MAX_LENGTH;
       input.classList.toggle("is-too-long", tooLong);
       input.title = tooLong ? `Only the first ${NOTE_NAME_MAX_LENGTH} characters are kept` : "";
@@ -9000,7 +9033,7 @@
   function deleteCustomNoteNames() {
     if (!confirm("Delete your custom note names?")) return;
     currentSettings.customNoteNames = null;
-    setNoteNaming("english");
+    setNoteNaming(namingAfterCustomDelete(currentSettings.noteNaming), null);
     // The delete is the outcome: there is nothing left for Cancel to restore.
     noteNamesSnapshot = null;
     closeNoteNamesEditor({ apply: false });

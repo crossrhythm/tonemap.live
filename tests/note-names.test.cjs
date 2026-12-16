@@ -12,7 +12,7 @@ const CONSTS = ['NOTE_NAMES_SHARP', 'NOTE_NAMES_FLAT_DISPLAY', 'NOTE_NAMING_CUST
   'NOTE_NAME_MAX_LENGTH', 'OCTAVE_NUMBERING_MODES', 'NATURAL_PCS'];
 const FUNCS = ['normalizeCustomNoteNames', 'getNoteNamingTable', 'normalizeNoteNamingSettings',
   'formatOctaveNumber', 'splitNoteName', 'isolateRtl', 'noteLabelHtml', 'renameNaturalInTable',
-  'fitLabelScale'];
+  'fitLabelScale', 'fitNoteNameLength', 'namingAfterCustomDelete'];
 
 const EXPECTED = {
   english:  { sharps: ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],
@@ -281,6 +281,63 @@ for (const target of TARGETS) {
     const c = plain(a.renameNaturalInTable(ger, 0, '', new Set()));
     assert.equal(c.sharps[1], '');
     assert.equal(c.flats[11], 'H', 'H is a natural, never rewritten');
+  });
+
+  t('fitNoteNameLength: an over-long name keeps its trailing ♯/♭', () => {
+    const a = load(source);
+    assert.equal(a.fitNoteNameLength('Сольф♯'), 'Соль♯');
+    assert.equal(a.fitNoteNameLength('Solla♭'), 'Soll♭');
+    assert.equal(a.fitNoteNameLength('Solfeggio'), 'Solfe', 'no accidental: cut to 5 as before');
+    assert.equal(a.fitNoteNameLength('Соль♯'), 'Соль♯', 'exactly 5: unchanged');
+    assert.equal(a.fitNoteNameLength('  Do '), 'Do');
+    assert.equal(a.fitNoteNameLength(''), '');
+  });
+
+  t('normalizeCustomNoteNames: an over-long accidental stays an accidental', () => {
+    const a = load(source);
+    const t = plain(a.NOTE_NAMING_PRESETS.cyrillic);
+    t.sharps[7] = 'Сольф'; t.sharps[8] = 'Сольф♯'; t.flats[6] = 'Сольф♭'; t.flats[8] = 'Ляляля♭';
+    const r = plain(a.normalizeCustomNoteNames(t));
+    assert.equal(r.sharps[8], 'Соль♯');
+    assert.equal(r.flats[6], 'Соль♭');
+    assert.equal(r.flats[8], 'Ляля♭', 'flat shortened, ♭ kept');
+    assert.notEqual(r.sharps[8], r.sharps[7], 'G♯ is not saved as G');
+    assert.notEqual(r.flats[6], r.sharps[7], 'G♭ is not saved as G');
+  });
+
+  t('renameNaturalInTable: a 5-letter natural derives a 5-character accidental', () => {
+    const a = load(source);
+    const sol = plain(a.NOTE_NAMING_PRESETS.solfege);
+    const long = plain(a.renameNaturalInTable(sol, 7, 'Solla', new Set()));
+    assert.equal(long.sharps[7], 'Solla');
+    assert.equal(long.sharps[8], 'Soll♯');
+    assert.equal(long.flats[6], 'Soll♭');
+    for (const name of [long.sharps[8], long.flats[6]]) {
+      assert.ok(name.length <= a.NOTE_NAME_MAX_LENGTH && /[♯♭]$/.test(name), name);
+    }
+    // What the editor shows is what Apply saves.
+    const saved = plain(a.normalizeCustomNoteNames(long));
+    assert.deepEqual(saved.sharps, long.sharps);
+    assert.deepEqual(saved.flats, long.flats);
+    // Shortening the natural again gives the full accidental back.
+    const back = plain(a.renameNaturalInTable(long, 7, 'Sol', new Set()));
+    assert.equal(back.sharps[8], 'Sol♯');
+    assert.equal(back.flats[6], 'Sol♭');
+    // An empty box is filled the same way.
+    const cyr = plain(a.NOTE_NAMING_PRESETS.cyrillic);
+    cyr.sharps[8] = '';
+    assert.equal(plain(a.renameNaturalInTable(cyr, 7, 'Сольф', new Set())).sharps[8], 'Соль♯');
+    // Emptying a 5-letter natural still empties the accidentals built from it.
+    const emptied = plain(a.renameNaturalInTable(long, 7, '', new Set()));
+    assert.equal(emptied.sharps[8], '');
+    assert.equal(emptied.flats[6], '');
+  });
+
+  t('namingAfterCustomDelete: only a custom user goes back to English', () => {
+    const a = load(source);
+    assert.equal(a.namingAfterCustomDelete('custom'), 'english');
+    assert.equal(a.namingAfterCustomDelete('hebrew'), 'hebrew');
+    assert.equal(a.namingAfterCustomDelete('english'), 'english');
   });
 
   t('fitLabelScale', () => {
