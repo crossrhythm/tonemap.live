@@ -14,7 +14,7 @@ Tonemap.live is a browser-based real-time pitch and intonation visualizer for mu
 | `index.html` | **Production (free-tier public app).** Hard Mode implemented but Pro-gated, no recorder. Same code as beta.html as of 2026-09 apart from the gate and page metadata. Receives finished, tested features from `beta.html`. Do not add half-finished features here. |
 | `beta-451.html` | **Pro app source.** The file uploaded to Cloudflare KV as `pro-app.html` (see Common Tasks). Has the full recorder, spectrum visualizer, slow-motion playback, deactivation flow, license-info, and Hard Mode with no gates. Also the **reference file for the iOS port** — iOS parity bugs are resolved by reading this file first. Pages also serves it at `/beta-451` as Jeremy's test bed, but the Worker sits in front of that path: only a browser with a valid `tm_pro` cookie (same check as `/pro`) gets the page; everyone else is sent to `/activate`. The source stays public in the repo on purpose. |
 | `worker/index.js` | Cloudflare Worker handling `/activate`, `/pro`, `/deactivate`, `/license-info`, and gating `/beta-451`. |
-| `worker/wrangler.toml` | Worker routing config. Routes are live for `tonemap.live` and `www.tonemap.live`. |
+| `worker/wrangler.toml` | Worker routing config. Routes are live for `tonemap.live` only. It also lists `www.tonemap.live` routes, but the Worker does not run there (see Worker Routes). |
 | `mictest.html` | Standalone mic/audio diagnostic page. Unrelated to main app. |
 | `terms.html` | Terms of service page. |
 
@@ -123,8 +123,9 @@ tonemap.live/pro         → handlePro (serves KV if valid cookie)
 tonemap.live/deactivate  → handleDeactivate
 tonemap.live/license-info → handleLicenseInfo
 tonemap.live/beta-451*   → handleProPreview (Pro cookie check, then passes through to the Pages file)
-www.tonemap.live/*       → same routes
 ```
+
+**The Worker runs on `tonemap.live` only.** `wrangler.toml` also lists the same routes for `www.tonemap.live`, and `wrangler deploy` reports them, but Pages answers every `www` request itself (checked 2026-12-16): `www.tonemap.live/pro` and `/activate` return the free `index.html`, and `www.tonemap.live/beta-451` serves the Pro test page with no cookie check. `tonemap-live.pages.dev` (and its branch previews) bypass the Worker the same way. The fix is in the Cloudflare dashboard, not the code: a Redirect Rule from `www` to the apex, and a Bulk Redirect from `tonemap-live.pages.dev` to `https://tonemap.live`. Update this note once those exist.
 
 Cookie: `tm_pro` (HMAC-signed, 365-day max-age). Revalidation against Polar every 24h, 6h grace period.
 
