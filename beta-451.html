@@ -508,6 +508,99 @@
     }
   }
 
+  /* ---- Customize Note Names editor ---- */
+  /* Reuses the temperament editor's card, header and field rules; only the
+     12-row table, the preview line and the Delete button are its own. */
+  .note-names-rows {
+    display: grid;
+    grid-template-columns: 4.2rem minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.35rem 0.6rem;
+  }
+
+  .note-names-col-head {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+
+  .note-names-row-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-lite);
+    white-space: nowrap;
+  }
+
+  .note-names-rows input[type="text"] {
+    min-width: 0;
+    width: 100%;
+    padding: 0.28rem 0.4rem;
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--text-lite);
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border-dim) 65%, transparent);
+    border-radius: 0.35rem;
+  }
+
+  .note-names-rows input[type="text"]:focus {
+    outline: none;
+    border-color: var(--accent-green);
+  }
+
+  .note-names-rows input[type="text"].is-too-long {
+    border-color: var(--warn-color);
+    box-shadow: 0 0 0 0.15rem color-mix(in srgb, var(--warn-color) 22%, transparent);
+  }
+
+  .note-names-rows input[type="text"]::placeholder {
+    color: var(--text-dim);
+    opacity: 0.6;
+  }
+
+  .note-names-preview-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    margin-top: 0.9rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid color-mix(in srgb, var(--border-dim) 42%, transparent);
+  }
+
+  .note-names-preview-label {
+    flex: 0 0 auto;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+  }
+
+  .note-names-preview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.7rem;
+    min-width: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-lite);
+  }
+
+  /* Rendered with noteLabelHtml(), as the grid renders its labels. */
+  .note-names-preview .flat-sym {
+    font-size: 1.25em;
+    line-height: 1;
+  }
+
+  .note-names-footer {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 1rem;
+  }
+
+  /* Nothing to delete until custom names have been saved. */
+  button.overlay-action-btn.note-names-delete-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
   .pro-modal-overlay {
     position: fixed;
     inset: 0;
@@ -5238,6 +5331,65 @@
   </div>
 </div>
 
+<!-- Customize Note Names: same card anatomy as Customize Temperaments. Nothing
+     here takes effect until Apply; Cancel, Escape and the backdrop discard. -->
+<div id="noteNamesEditor" class="pro-modal-overlay" aria-hidden="true">
+  <div class="pro-modal-card temp-editor-card" role="dialog" aria-modal="true" aria-labelledby="noteNamesEditorTitle">
+    <div class="pro-modal-header">
+      <span id="noteNamesEditorTitle">Customize Note Names</span>
+      <div class="temp-editor-actions">
+        <button id="noteNamesEditorCancel" class="overlay-action-btn" type="button">Cancel</button>
+        <button id="noteNamesEditorApply" class="overlay-action-btn options-apply-btn" type="button">Apply</button>
+      </div>
+    </div>
+    <div class="pro-modal-body scroll-fade-y">
+      <div class="temp-editor-load">
+        <div class="option-field">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamesStartSelect">Start from</label>
+          </div>
+          <div class="opt-control"><select id="noteNamesStartSelect"></select></div>
+        </div>
+        <div class="option-field">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamesDirLtr">Direction</label>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Direction">
+              <div class="theme-mode-item">
+                <input id="noteNamesDirLtr" class="theme-mode-radio" type="radio" name="noteNamesDirection" value="ltr" />
+                <label class="theme-mode-label" for="noteNamesDirLtr" title="Left to right">LTR</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="noteNamesDirRtl" class="theme-mode-radio" type="radio" name="noteNamesDirection" value="rtl" />
+                <label class="theme-mode-label" for="noteNamesDirRtl" title="Right to left (Hebrew)">RTL</label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="temp-editor-note">
+        Renaming a natural (C D E F G A B) renames the sharps and flats built from it,
+        unless you have edited that box yourself. Up to 5 characters per box; an empty
+        box shows the English name.
+      </p>
+      <!-- 12 rows (C to B), built once by buildNoteNamesEditorRows(). -->
+      <div id="noteNamesEditorRows" class="note-names-rows">
+        <span class="note-names-col-head" aria-hidden="true"></span>
+        <span class="note-names-col-head">Sharp spelling</span>
+        <span class="note-names-col-head">Flat spelling</span>
+      </div>
+      <div class="note-names-preview-row">
+        <span class="note-names-preview-label">Preview</span>
+        <div id="noteNamesPreview" class="note-names-preview" aria-live="polite"></div>
+      </div>
+      <div class="note-names-footer">
+        <button id="noteNamesDeleteBtn" class="overlay-action-btn note-names-delete-btn" type="button">Delete custom names</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script type="module">
   import { PitchDetector } from "https://esm.sh/pitchy@4.0.1";
 
@@ -5444,6 +5596,14 @@
   const accidentalModeInputs = Array.from(document.querySelectorAll('input[name="accidentalMode"]'));
   const noteNamingSelect = document.getElementById("noteNamingSelect");
   const noteNamesCustomBtn = document.getElementById("noteNamesCustomBtn");
+  const noteNamesEditor = document.getElementById("noteNamesEditor");
+  const noteNamesEditorApply = document.getElementById("noteNamesEditorApply");
+  const noteNamesEditorCancel = document.getElementById("noteNamesEditorCancel");
+  const noteNamesStartSelect = document.getElementById("noteNamesStartSelect");
+  const noteNamesDirectionInputs = Array.from(document.querySelectorAll('input[name="noteNamesDirection"]'));
+  const noteNamesEditorRows = document.getElementById("noteNamesEditorRows");
+  const noteNamesPreview = document.getElementById("noteNamesPreview");
+  const noteNamesDeleteBtn = document.getElementById("noteNamesDeleteBtn");
   const octaveNumberingInputs = Array.from(document.querySelectorAll('input[name="octaveNumberingMode"]'));
   const needleDirectionModeInputs = Array.from(document.querySelectorAll('input[name="needleDirectionMode"]'));
   const optionsPaletteBtn = document.getElementById("optionsPaletteBtn");
@@ -8555,8 +8715,181 @@
     }
   }
 
-  // Task 4 replaces this with the Custom Note Names dialog.
-  function openNoteNamesEditor({ seedFrom } = {}) {}
+  /*************
+   * CUSTOMIZE NOTE NAMES EDITOR
+   *************/
+  // Unlike the temperament editor, nothing here is live: the dialog edits a
+  // working copy, and only Apply writes it to currentSettings. The snapshot is
+  // what Cancel / Escape / the backdrop put back (which also re-syncs the Note
+  // Names select, e.g. after "Custom…" was chosen with nothing saved).
+  let noteNamesSnapshot = null;
+  let noteNamesWorking = null;
+  // Accidental boxes typed in by hand ("s<pc>" / "f<pc>"): renaming a natural
+  // leaves these alone.
+  let noteNamesHandEdited = new Set();
+  // Set on pointerdown so a text selection dragged out of the card onto the
+  // backdrop does not count as a backdrop click (and throw the edits away).
+  let noteNamesBackdropPointerDown = false;
+
+  // Copies, never the preset's own arrays: those are frozen, and writing into
+  // them throws in this (strict-mode) module.
+  function copyNoteNamesTable(table) {
+    return { sharps: [...table.sharps], flats: [...table.flats], rtl: !!table.rtl };
+  }
+
+  function isNoteNamesEditorOpen() {
+    return noteNamesEditor?.getAttribute("aria-hidden") === "false";
+  }
+
+  // The 12 rows are built once: English label (so every language shows which
+  // row is which), then a sharp-spelling box and a flat-spelling box.
+  function buildNoteNamesEditorRows() {
+    if (!noteNamesEditorRows || noteNamesEditorRows.querySelector("input")) return;
+    for (let pc = 0; pc < 12; pc++) {
+      const sharpEnglish = NOTE_NAMES_SHARP_UNICODE[pc];
+      const flatEnglish = NOTE_NAMES_FLAT_DISPLAY[pc];
+      const label = document.createElement("span");
+      label.className = "note-names-row-label";
+      label.textContent = sharpEnglish === flatEnglish ? sharpEnglish : sharpEnglish + "/" + flatEnglish;
+      noteNamesEditorRows.appendChild(label);
+      for (const [kind, english] of [["s", sharpEnglish], ["f", flatEnglish]]) {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = NOTE_NAME_MAX_LENGTH;
+        input.dir = "auto";
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        input.setAttribute("autocorrect", "off");
+        // An empty box falls back to the English name, so show that as the hint.
+        input.placeholder = english;
+        input.dataset.kind = kind;
+        input.dataset.pc = String(pc);
+        input.setAttribute("aria-label", english + " name");
+        noteNamesEditorRows.appendChild(input);
+      }
+    }
+  }
+
+  // Start from: every preset, plus your saved names when there are some.
+  function fillNoteNamesStartSelect(hasSaved) {
+    if (!noteNamesStartSelect) return;
+    noteNamesStartSelect.innerHTML = "";
+    for (const [key, preset] of Object.entries(NOTE_NAMING_PRESETS)) {
+      noteNamesStartSelect.add(new Option(preset.label, key));
+    }
+    if (hasSaved) {
+      noteNamesStartSelect.add(new Option("Custom (saved)", NOTE_NAMING_CUSTOM_ID));
+    }
+  }
+
+  // Replaces all 24 boxes and the direction, and forgets hand edits.
+  function loadNoteNamesStart(id) {
+    const useSaved = id === NOTE_NAMING_CUSTOM_ID && !!noteNamesSnapshot?.customNoteNames;
+    const presetId = Object.prototype.hasOwnProperty.call(NOTE_NAMING_PRESETS, id) ? id : "english";
+    noteNamesWorking = copyNoteNamesTable(useSaved
+      ? noteNamesSnapshot.customNoteNames
+      : getNoteNamingTable(presetId));
+    noteNamesHandEdited = new Set();
+    if (noteNamesStartSelect) noteNamesStartSelect.value = useSaved ? NOTE_NAMING_CUSTOM_ID : presetId;
+    renderNoteNamesEditor();
+  }
+
+  // Boxes, direction and preview from the working table. The box being typed in
+  // is skipped so its caret (and any IME composition) is not disturbed.
+  function renderNoteNamesEditor() {
+    if (!noteNamesEditorRows || !noteNamesWorking) return;
+    const active = document.activeElement;
+    for (const input of noteNamesEditorRows.querySelectorAll("input[data-pc]")) {
+      const list = input.dataset.kind === "s" ? noteNamesWorking.sharps : noteNamesWorking.flats;
+      if (input !== active) input.value = list[Number(input.dataset.pc)] ?? "";
+      // A rewritten accidental can outgrow the box (e.g. a 5-letter natural plus
+      // ♯). Only the first 5 characters are saved; flag it rather than cut it,
+      // so shortening the natural again brings the ♯ back.
+      const tooLong = input.value.trim().length > NOTE_NAME_MAX_LENGTH;
+      input.classList.toggle("is-too-long", tooLong);
+      input.title = tooLong ? `Only the first ${NOTE_NAME_MAX_LENGTH} characters are kept` : "";
+    }
+    const direction = noteNamesWorking.rtl ? "rtl" : "ltr";
+    for (const input of noteNamesDirectionInputs) input.checked = input.value === direction;
+    renderNoteNamesPreview();
+  }
+
+  // The current Accidentals mode's 12 names, no octave, rendered as the grid
+  // renders them (same normalization and English fallback as Apply would give).
+  function renderNoteNamesPreview() {
+    if (!noteNamesPreview || !noteNamesWorking) return;
+    const shown = getNoteNamingTable(NOTE_NAMING_CUSTOM_ID, noteNamesWorking);
+    const names = accidentalMode === "flats" ? shown.flats : shown.sharps;
+    noteNamesPreview.innerHTML = names
+      .map((name) => "<span>" + noteLabelHtml(name, "", shown.rtl) + "</span>")
+      .join("");
+  }
+
+  function onNoteNamesBoxInput(input) {
+    const pc = Number(input.dataset.pc);
+    if (NATURAL_PCS.includes(pc)) {
+      // Fills both of the natural's boxes and renames the accidentals built
+      // from it, except boxes edited by hand.
+      noteNamesWorking = renameNaturalInTable(noteNamesWorking, pc, input.value, noteNamesHandEdited);
+    } else {
+      const kind = input.dataset.kind;
+      noteNamesHandEdited.add(kind + pc);
+      (kind === "s" ? noteNamesWorking.sharps : noteNamesWorking.flats)[pc] = input.value;
+    }
+    renderNoteNamesEditor();
+  }
+
+  function openNoteNamesEditor({ seedFrom } = {}) {
+    if (!noteNamesEditor) return;
+    buildNoteNamesEditorRows();
+    const saved = normalizeCustomNoteNames(currentSettings.customNoteNames);
+    noteNamesSnapshot = {
+      noteNaming: currentSettings.noteNaming,
+      customNoteNames: saved ? copyNoteNamesTable(saved) : null
+    };
+    fillNoteNamesStartSelect(!!saved);
+    // Your saved names come back if you have any; otherwise start from the
+    // naming that was showing (or the one passed in by the Note Names select).
+    loadNoteNamesStart(saved ? NOTE_NAMING_CUSTOM_ID : (seedFrom ?? currentSettings.noteNaming));
+    if (noteNamesDeleteBtn) noteNamesDeleteBtn.disabled = !saved;
+    noteNamesEditor.setAttribute("aria-hidden", "false");
+    document.addEventListener("keydown", onNoteNamesEditorKeyDown, true);
+  }
+
+  // apply: true saves the boxes as your custom names and switches to them.
+  // apply: false (Cancel, Escape, backdrop) restores what was there on open.
+  function closeNoteNamesEditor({ apply } = {}) {
+    if (!noteNamesEditor) return;
+    if (apply && noteNamesWorking) {
+      setNoteNaming(NOTE_NAMING_CUSTOM_ID, normalizeCustomNoteNames(noteNamesWorking));
+    } else if (noteNamesSnapshot) {
+      setNoteNaming(noteNamesSnapshot.noteNaming, noteNamesSnapshot.customNoteNames);
+    }
+    noteNamesSnapshot = null;
+    noteNamesWorking = null;
+    noteNamesHandEdited = new Set();
+    noteNamesEditor.setAttribute("aria-hidden", "true");
+    document.removeEventListener("keydown", onNoteNamesEditorKeyDown, true);
+  }
+
+  // The Options Reset keeps custom names, so this is the way to clear them.
+  function deleteCustomNoteNames() {
+    if (!confirm("Delete your custom note names?")) return;
+    currentSettings.customNoteNames = null;
+    setNoteNaming("english");
+    // The delete is the outcome: there is nothing left for Cancel to restore.
+    noteNamesSnapshot = null;
+    closeNoteNamesEditor({ apply: false });
+  }
+
+  // Capture phase, so Escape closes only this dialog and not the Options panel
+  // underneath it (whose own Escape listener is on the bubble phase).
+  function onNoteNamesEditorKeyDown(event) {
+    if (event.key !== "Escape" || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeNoteNamesEditor({ apply: false });
+  }
 
   // Rewrites the leading key of each Transposition option in the active naming.
   function updateTranspositionLabels() {
@@ -8588,6 +8921,8 @@
     if (noteStatsOverlay && noteStatsOverlay.classList.contains("open")) {
       renderNoteStatsOverlay();
     }
+    // The editor's preview follows the Accidentals mode.
+    if (isNoteNamesEditorOpen()) renderNoteNamesPreview();
   }
 
   function getNoteNameForMidi(midi, mode = accidentalMode) {
@@ -15463,6 +15798,46 @@
   }
   if (noteNamesCustomBtn) {
     noteNamesCustomBtn.addEventListener("click", () => openNoteNamesEditor());
+  }
+
+  if (noteNamesEditorRows) {
+    noteNamesEditorRows.addEventListener("input", event => {
+      if (!noteNamesWorking || !event.target?.matches?.("input[data-pc]")) return;
+      onNoteNamesBoxInput(event.target);
+    });
+  }
+  if (noteNamesStartSelect) {
+    noteNamesStartSelect.addEventListener("change", () => {
+      if (noteNamesWorking) loadNoteNamesStart(noteNamesStartSelect.value);
+    });
+  }
+  for (const input of noteNamesDirectionInputs) {
+    input.addEventListener("change", () => {
+      if (!input.checked || !noteNamesWorking) return;
+      noteNamesWorking.rtl = input.value === "rtl";
+      renderNoteNamesPreview();
+    });
+  }
+  if (noteNamesEditorApply) {
+    noteNamesEditorApply.addEventListener("click", () => closeNoteNamesEditor({ apply: true }));
+  }
+  // Cancel, Escape and a backdrop click all discard; Apply is the only way to keep edits.
+  if (noteNamesEditorCancel) {
+    noteNamesEditorCancel.addEventListener("click", () => closeNoteNamesEditor({ apply: false }));
+  }
+  if (noteNamesEditor) {
+    noteNamesEditor.addEventListener("pointerdown", event => {
+      noteNamesBackdropPointerDown = event.target === noteNamesEditor;
+    });
+    noteNamesEditor.addEventListener("click", event => {
+      if (event.target === noteNamesEditor && noteNamesBackdropPointerDown) {
+        closeNoteNamesEditor({ apply: false });
+      }
+      noteNamesBackdropPointerDown = false;
+    });
+  }
+  if (noteNamesDeleteBtn) {
+    noteNamesDeleteBtn.addEventListener("click", deleteCustomNoteNames);
   }
   for (const input of octaveNumberingInputs) {
     input.addEventListener("change", () => {
