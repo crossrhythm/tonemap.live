@@ -44,7 +44,7 @@ function load(source) {
     assert.ok(m, `Missing constant ${name}`);
     parts.push(m[0]);
   }
-  const preset = source.match(/^  const NOTE_NAMING_PRESETS = [^]*?^  \}\);/m);
+  const preset = source.match(/^  const NOTE_NAMING_PRESETS = [^]*?(?=^  const NOTE_NAMING_CUSTOM_ID)/m);
   assert.ok(preset, 'Missing NOTE_NAMING_PRESETS');
   parts.push(preset[0]);
   for (const name of FUNCS) {
@@ -173,7 +173,7 @@ for (const target of TARGETS) {
   t('isolateRtl', () => {
     const a = load(source);
     assert.equal(a.isolateRtl('סול♯', false), 'סול♯');
-    assert.equal(a.isolateRtl('סול♯', true), '⁧סול♯⁩');
+    assert.equal(a.isolateRtl('סול♯', true), '\u2067סול♯\u2069');
   });
 
   t('noteLabelHtml', () => {
@@ -207,6 +207,63 @@ for (const target of TARGETS) {
     const odd = plain(a.NOTE_NAMING_PRESETS.english);
     odd.sharps[1] = 'zz';
     assert.equal(plain(a.renameNaturalInTable(odd, 0, 'Q', new Set())).sharps[1], 'Q♯');
+  });
+
+  t('display names follow the active table and accidental mode', () => {
+    const a = load(source);
+    const grab = (name) => {
+      const m = source.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'));
+      assert.ok(m, `Missing function ${name}`);
+      return m[0];
+    };
+    const custom = { sharps: a.NOTE_NAMES_SHARP.map((n, i) => 'S' + i), flats: a.NOTE_NAMES_FLAT_DISPLAY.map((n, i) => 'F' + i), rtl: false };
+    const run = (naming, customNames, mode, expr) => {
+      const ctx = vm.createContext({ NOTE_NAMES_SHARP: a.NOTE_NAMES_SHARP, getNoteNamingTable: a.getNoteNamingTable });
+      vm.runInContext(`let accidentalMode = ${JSON.stringify(mode)}; let activeNoteNaming = getNoteNamingTable(${JSON.stringify(naming)}, ${JSON.stringify(customNames)});\n` +
+        grab('getNoteNamesForMode') + '\n' + grab('getNoteNameForMidi') + '\nthis.out = ' + expr + ';', ctx);
+      return ctx.out;
+    };
+    const nat = plain(a.normalizeCustomNoteNames(custom));
+    assert.equal(run('custom', custom, 'flats', 'getNoteNameForMidi(61)'), nat.flats[1]);
+    assert.equal(run('custom', custom, 'sharps', 'getNoteNameForMidi(61)'), nat.sharps[1]);
+    assert.equal(run('german', null, 'flats', 'getNoteNameForMidi(70, "flats")'), 'B');
+    assert.equal(run('german', null, 'flats', 'getNoteNameForMidi(71, "flats")'), 'H');
+    assert.equal(run('english', null, 'sharps', 'getNoteNameForMidi(61)'), 'C#');
+  });
+
+  t('Reset keeps note naming', () => {
+    const a = load(source);
+    const start = source.indexOf('resetSettingsBtn.addEventListener("click", () => {');
+    assert.ok(start >= 0, 'reset handler not found');
+    const bodyStart = source.indexOf('\n', start) + 1;
+    const endMarker = 'persistSettings(currentSettings);';
+    const end = source.indexOf(endMarker, bodyStart);
+    assert.ok(end > bodyStart, 'reset handler end not found');
+    const body = source.slice(bodyStart, end + endMarker.length);
+    const valid = { sharps: a.NOTE_NAMES_SHARP.map((n, i) => 'S' + i), flats: a.NOTE_NAMES_FLAT_DISPLAY.map((n, i) => 'F' + i), rtl: true };
+    const ctx = vm.createContext({ normalizeNoteNamingSettings: a.normalizeNoteNamingSettings,
+      normalizeCustomNoteNames: a.normalizeCustomNoteNames });
+    vm.runInContext(`
+      const normalizeUiThemeSetting = x => x; const normalizePalette = x => x; let currentPalette = "p";
+      const defaultSettingsWithAttackSpeed = () => ({ noteNaming: "english", customNoteNames: null, octaveNumbering: "standard", a4: 440 });
+      const persistSettings = () => {};
+      let currentSettings = { noteNaming: "custom", customNoteNames: ${JSON.stringify(valid)}, octaveNumbering: "french", a4: 415, uiTheme: "dark" };
+      function runReset() {\n${body}\n}
+      runReset();
+      this.result = currentSettings;`, ctx);
+    const r = plain(ctx.result);
+    assert.equal(r.noteNaming, 'custom');
+    assert.deepEqual(r.customNoteNames, plain(a.normalizeCustomNoteNames(valid)));
+    assert.equal(r.octaveNumbering, 'french');
+    assert.equal(r.a4, 440);
+  });
+
+  t('preset arrays are frozen', () => {
+    const a = load(source);
+    for (const p of Object.values(a.NOTE_NAMING_PRESETS)) {
+      assert.ok(Object.isFrozen(p.sharps) && Object.isFrozen(p.flats));
+    }
+    assert.ok(!Object.isFrozen(a.NOTE_NAMES_SHARP), 'shared English constant must not be frozen');
   });
 
   t('every inline script parses', () => {

@@ -2038,6 +2038,12 @@
     text-align: left;
   }
 
+  /* Right-to-left names: the accidental sits on the left of the name, the octave stays right. */
+  #note.note-rtl .note-accidental {
+    order: -1;
+    text-align: right;
+  }
+
   .note-accidental.empty {
     visibility: hidden;
   }
@@ -6186,7 +6192,7 @@
     hRow.appendChild(octTh);
     for (let i = 0; i < numCols; i++) {
       const th = document.createElement("th");
-      th.textContent = colNames[i];
+      th.textContent = noteText(colNames[i]);
       if (i === bestColIdx) th.classList.add("ns-col-best");
       hRow.appendChild(th);
     }
@@ -6200,7 +6206,7 @@
       const tr = document.createElement("tr");
       const rowTh = document.createElement("th");
       rowTh.className = "ns-row-label";
-      rowTh.textContent = `Oct ${octave}`;
+      rowTh.textContent = `Oct ${formatOctaveNumber(octave, currentSettings.octaveNumbering, { always: true })}`;
       tr.appendChild(rowTh);
       for (let i = 0; i < numCols; i++) {
         const count = noteStats[rowStart + i] || 0;
@@ -6991,7 +6997,8 @@
 
   // Note Names: display spellings. Internals (lookups, select values) stay English.
   const NOTE_NAMING_PRESETS = Object.freeze({
-    english: Object.freeze({ label: "English", sharps: NOTE_NAMES_SHARP, flats: NOTE_NAMES_FLAT_DISPLAY, rtl: false }),
+    english: Object.freeze({ label: "English", sharps: Object.freeze([...NOTE_NAMES_SHARP]),
+      flats: Object.freeze([...NOTE_NAMES_FLAT_DISPLAY]), rtl: false }),
     solfege: Object.freeze({ label: "Do Re Mi (fixed Do)",
       sharps: ["Do","Do♯","Re","Re♯","Mi","Fa","Fa♯","Sol","Sol♯","La","La♯","Si"],
       flats: ["Do","Re♭","Re","Mi♭","Mi","Fa","Sol♭","Sol","La♭","La","Si♭","Si"], rtl: false }),
@@ -7011,6 +7018,10 @@
       sharps: ["도","도♯","레","레♯","미","파","파♯","솔","솔♯","라","라♯","시"],
       flats: ["도","레♭","레","미♭","미","파","솔♭","솔","라♭","라","시♭","시"], rtl: false })
   });
+  for (const preset of Object.values(NOTE_NAMING_PRESETS)) {
+    Object.freeze(preset.sharps);
+    Object.freeze(preset.flats);
+  }
   const NOTE_NAMING_CUSTOM_ID = "custom";
   const NOTE_NAME_MAX_LENGTH = 5;
   const OCTAVE_NUMBERING_MODES = ["standard", "french", "off"];
@@ -7076,7 +7087,7 @@
   }
 
   function isolateRtl(text, rtl) {
-    return rtl ? "⁧" + text + "⁩" : text;
+    return rtl ? "\u2067" + text + "\u2069" : text;
   }
 
   function noteLabelHtml(name, octaveText, rtl) {
@@ -7215,6 +7226,7 @@
   ];
 
   let accidentalMode = "sharps";
+  let activeNoteNaming = NOTE_NAMING_PRESETS.english;
 
   const STORAGE_KEY = "tonemap.live.settings";
   const QUOTE_INDEX_KEY = "tonemap.live.quoteIndex";
@@ -7553,6 +7565,9 @@
     customTemperament: null,   // 12 cent offsets, tonic-relative; null until first edited
     temperamentAnchor: "a4", // "center" | "a4" -- see getTemperamentCents(); A4 by default since 2026-10-06
     accidentalMode: "sharps",
+    noteNaming: "english",
+    customNoteNames: null,
+    octaveNumbering: "standard",
     noteViewStyle: NOTE_VIEW_STYLE_DEFAULT,
     transposition: "0",
     rowStart: "0",
@@ -8434,7 +8449,62 @@
   }
 
   function getNoteNamesForMode(mode = accidentalMode) {
-    return mode === "flats" ? NOTE_NAMES_FLAT_DISPLAY : NOTE_NAMES_SHARP;
+    return mode === "flats" ? activeNoteNaming.flats : activeNoteNaming.sharps;
+  }
+
+  // Wraps a display name for textContent / <option> text. Plain names stay plain.
+  function noteText(name) {
+    return isolateRtl(name, activeNoteNaming.rtl);
+  }
+
+  function setNoteNaming(naming, customNames = currentSettings.customNoteNames, { skipPersist = false } = {}) {
+    const next = normalizeNoteNamingSettings({
+      noteNaming: naming,
+      customNoteNames: customNames,
+      octaveNumbering: currentSettings.octaveNumbering
+    });
+    currentSettings.noteNaming = next.noteNaming;
+    currentSettings.customNoteNames = next.customNoteNames;
+    activeNoteNaming = getNoteNamingTable(next.noteNaming, next.customNoteNames);
+    if (!skipPersist) persistSettings(currentSettings);
+    refreshNoteNameDisplays();
+  }
+
+  function setOctaveNumbering(mode, { skipPersist = false } = {}) {
+    currentSettings.octaveNumbering = OCTAVE_NUMBERING_MODES.includes(mode) ? mode : "standard";
+    if (!skipPersist) persistSettings(currentSettings);
+    refreshNoteNameDisplays();
+  }
+
+  // Rewrites the leading key of each Transposition option in the active naming.
+  function updateTranspositionLabels() {
+    if (!transpositionSelect) return;
+    for (const opt of transpositionSelect.options) {
+      if (opt.dataset.suffix === undefined) {
+        const text = opt.textContent;
+        const sp = text.indexOf(" ");
+        opt.dataset.suffix = sp >= 0 ? text.slice(sp) : "";
+      }
+      const pc = ((Number(opt.value) % 12) + 12) % 12;
+      opt.textContent = noteText(activeNoteNaming.flats[pc]) + opt.dataset.suffix;
+    }
+  }
+
+  function refreshNoteNameDisplays() {
+    rebuildRowStartSelectOptions();
+    rebuildLowNoteSelectOptions();
+    rebuildPitchCenterSelectOptions();
+    updateTranspositionLabels();
+    updateTemperamentUiState();
+    updateGridLabelsForAccidentals();
+    updateNoteReadoutText();
+    highlightGridCell(lastHighlightedMidi, lastHighlightedCents);
+    if (noteViewActive) {
+      renderNoteView();
+    }
+    if (noteStatsOverlay && noteStatsOverlay.classList.contains("open")) {
+      renderNoteStatsOverlay();
+    }
   }
 
   function getNoteNameForMidi(midi, mode = accidentalMode) {
@@ -8527,7 +8597,7 @@
       const midiNum = Number(midi);
       const noteName = getNoteNameForMidi(midiNum);
       const octave = Math.floor(midiNum / 12) - 1;
-      label.innerHTML = `${noteName.replace('♭', '<span class="flat-sym">♭</span>')}<sup>${octave}</sup>`;
+      label.innerHTML = noteLabelHtml(noteName, formatOctaveNumber(octave, currentSettings.octaveNumbering), activeNoteNaming.rtl);
     }
   }
 
@@ -8575,8 +8645,8 @@
     if (lastDisplayedMidi != null) {
       const noteName = getNoteNameForMidi(lastDisplayedMidi);
       const octave = Math.floor(lastDisplayedMidi / 12) - 1;
-      const letter = noteName.charAt(0) || "";
-      const accidental = noteName.slice(1) || "";
+      const { base: letter, accidental } = splitNoteName(noteName);
+      noteEl?.classList.toggle("note-rtl", activeNoteNaming.rtl);
 
       if (noteLetterEl) noteLetterEl.textContent = letter || "";
       if (noteAccidentalEl) {
@@ -8584,7 +8654,7 @@
         noteAccidentalEl.classList.toggle("empty", accidental === "");
         noteAccidentalEl.setAttribute("aria-hidden", accidental ? "false" : "true");
       }
-      if (noteOctaveEl) noteOctaveEl.textContent = `${octave}`;
+      if (noteOctaveEl) noteOctaveEl.textContent = formatOctaveNumber(octave, currentSettings.octaveNumbering);
     } else {
       if (noteLetterEl) {
         noteLetterEl.textContent = "";
@@ -8744,7 +8814,11 @@
     if (transpositionSelect) {
       const opt = transpositionSelect.options[transpositionSelect.selectedIndex] || null;
       const text = opt ? opt.textContent : "";
-      keyText = text ? text.split(" ")[0] : keyText;
+      if (text) {
+        const suffix = opt.dataset.suffix;
+        keyText = suffix !== undefined ? text.slice(0, text.length - suffix.length) : text.split(" ")[0];
+        keyText = keyText.replace(/[\u2067\u2069]/g, "");
+      }
       keyText = `Key=${keyText.replace(/\s+/g,"")}`;
     }
     let modeText = "Medium Mode";
@@ -8988,6 +9062,18 @@
     applyEffectiveMicGain();
     updateMicGainAutoBadge();
     updateMicGainSliderDisplay();
+
+    const namingNorm = normalizeNoteNamingSettings(settings);
+    if (settings.noteNaming !== namingNorm.noteNaming ||
+        settings.octaveNumbering !== namingNorm.octaveNumbering ||
+        JSON.stringify(settings.customNoteNames ?? null) !== JSON.stringify(namingNorm.customNoteNames)) {
+      needsPersist = true;
+    }
+    currentSettings.noteNaming = namingNorm.noteNaming;
+    currentSettings.customNoteNames = namingNorm.customNoteNames;
+    currentSettings.octaveNumbering = namingNorm.octaveNumbering;
+    setNoteNaming(namingNorm.noteNaming, namingNorm.customNoteNames, { skipPersist: true });
+    setOctaveNumbering(namingNorm.octaveNumbering, { skipPersist: true });
 
     const originalAccidental = settings.accidentalMode;
     const accidentalVal = originalAccidental === "flats" ? "flats" : "sharps";
@@ -10356,17 +10442,8 @@
     accidentalMode = nextMode;
     currentSettings.accidentalMode = nextMode;
     if (!skipPersist) persistSettings(currentSettings);
-    rebuildRowStartSelectOptions();
-    rebuildLowNoteSelectOptions();
-    rebuildPitchCenterSelectOptions();
-    updateTemperamentUiState();
     updateAccidentalToggleUI();
-    updateGridLabelsForAccidentals();
-    updateNoteReadoutText();
-    highlightGridCell(lastHighlightedMidi, lastHighlightedCents);
-    if (noteViewActive) {
-      renderNoteView();
-    }
+    refreshNoteNameDisplays();
   }
 
   /**********************
@@ -10682,7 +10759,7 @@
       for (const pc of [8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9]) {
         const opt = document.createElement("option");
         opt.value = String(pc);
-        opt.textContent = getPitchCenterLabel(pc);
+        opt.textContent = noteText(getPitchCenterLabel(pc));
         sel.appendChild(opt);
       }
       sel.value = value;
@@ -10812,7 +10889,7 @@
       tempEditorCenterSelect.value = centerPc;
     }
     if (tempEditorCenterName) {
-      tempEditorCenterName.textContent = getPitchCenterLabel();
+      tempEditorCenterName.textContent = noteText(getPitchCenterLabel());
     }
     if (tempEditorA4) {
       tempEditorA4.textContent = `A4=${currentSettings?.a4 ?? A4 ?? 440}`;
@@ -10829,7 +10906,7 @@
     const centerPc = getPitchCenterPc();
     const degrees = getActiveTemperamentDegrees();
     const aDegreeCents = degrees[((9 - centerPc) % 12 + 12) % 12] ?? 0;
-    const centerName = `${(getNoteNamesForMode(accidentalMode)[centerPc] ?? "")}4`;
+    const centerName = noteText(getNoteNamesForMode(accidentalMode)[centerPc] ?? "") + formatOctaveNumber(4, currentSettings.octaveNumbering);
     const centerEqualHz = a4Hz * Math.pow(2, (60 + centerPc - 69) / 12);
     const hz = v => `${v.toFixed(2)} Hz`;
     const rows = currentSettings?.temperamentAnchor === "a4"
@@ -10885,7 +10962,7 @@
 
       const note = document.createElement("span");
       note.className = "temp-row-note";
-      note.textContent = names[pc] ?? "";
+      note.textContent = noteText(names[pc] ?? "");
 
       const deg = document.createElement("span");
       deg.className = "temp-row-degree";
@@ -11194,7 +11271,7 @@
       if (tempId === "equal") {
         dbgTemperament.textContent = "Equal Temperament";
       } else {
-        dbgTemperament.textContent = `${getTemperamentLabel()} (center ${getPitchCenterLabel()})`;
+        dbgTemperament.textContent = `${getTemperamentLabel()} (center ${noteText(getPitchCenterLabel())})`;
       }
     }
 
@@ -11320,7 +11397,7 @@
     for (const idx of [8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9]) {
       const opt = document.createElement("option");
       opt.value = String(idx);
-      opt.textContent = names[idx];
+      opt.textContent = noteText(names[idx]);
       rowStartSelect.appendChild(opt);
     }
     const chosen = rowStartSelect.querySelector(`option[value="${prevVal}"]`) ? prevVal : String(selectedIdx);
@@ -11343,7 +11420,7 @@
       if (midiVal > maxTopMidi) break;
       const opt = document.createElement("option");
       opt.value = `${valueBase}${oct}`;
-      opt.textContent = `${displayBase}${oct}`;
+      opt.textContent = noteText(displayBase) + formatOctaveNumber(oct, currentSettings.octaveNumbering, { always: true });
       lowNoteSelect.appendChild(opt);
     }
     let chosen = prevVal;
@@ -11490,7 +11567,7 @@
 
         const label = document.createElement("span");
         label.className = "note-label";
-        label.innerHTML = `${noteName.replace('♭', '<span class="flat-sym">♭</span>')}<sup>${octave}</sup>`;
+        label.innerHTML = noteLabelHtml(noteName, formatOctaveNumber(octave, currentSettings.octaveNumbering), activeNoteNaming.rtl);
         cell.appendChild(label);
 
         const indicator = document.createElement("div");
@@ -12592,11 +12669,11 @@
       ctx.font = `bold ${fontSize}px sans-serif`;
 
       // Check for accidentals (sharp or flat) and render as two lines
-      const hasFlat = noteName.includes("♭");
-      const hasSharp = noteName.includes("♯") || noteName.includes("#");
-      if (hasFlat || hasSharp) {
-        const letter = noteName.charAt(0);
-        const accidental = hasFlat ? "♭" : "♯";
+      const prevDirection = ctx.direction;
+      ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
+      const { base: letter, accidental: rawAccidental } = splitNoteName(noteName);
+      if (rawAccidental) {
+        const accidental = rawAccidental === "♭" ? "♭" : "♯";
         const lineSpacing = fontSize * 0.9;
         const accidentalSize = Math.round(balloonRadius * 0.68);
 
@@ -12611,6 +12688,7 @@
         // No accidental - single line centered
         ctx.fillText(noteName, ribbonCenterX, yPos);
       }
+      ctx.direction = prevDirection;
 
       // Reset shadow for border drawing
       ctx.shadowColor = "transparent";
@@ -12835,17 +12913,20 @@
 
         ctx.font = `bold ${Math.round(balloonRadius * 0.8)}px sans-serif`;
         const noteName = getNoteNameForMidi(midi, accidentalMode);
-        if (noteName.includes("♭")) {
-          const parts = noteName.split("♭");
-          const letter = parts[0] ?? "";
-          const accidental = "♭";
+        const prevDirection = ctx.direction;
+        ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
+        const { base: letter, accidental } = splitNoteName(noteName);
+        if (accidental === "♭") {
+          // Flats sit beside the letter; right-to-left names put the flat on the left.
+          const side = activeNoteNaming.rtl ? -1 : 1;
           const accidentalSize = Math.round(balloonRadius * 0.72);
-          ctx.fillText(letter, xPos - accidentalSize * 0.2, yPos - balloonRadius * 0.1 + 4);
+          ctx.fillText(letter, xPos - side * accidentalSize * 0.2, yPos - balloonRadius * 0.1 + 4);
           ctx.font = `bold ${accidentalSize}px sans-serif`;
-          ctx.fillText(accidental, xPos + accidentalSize * 0.35, yPos - balloonRadius * 0.1 + 4);
+          ctx.fillText(accidental, xPos + side * accidentalSize * 0.35, yPos - balloonRadius * 0.1 + 4);
         } else {
           ctx.fillText(noteName, xPos, yPos - balloonRadius * 0.1 + 4);
         }
+        ctx.direction = prevDirection;
 
         ctx.font = `${Math.round(balloonRadius * 0.45)}px sans-serif`;
         const durSecRaw = durMs / 1000;
@@ -15307,9 +15388,11 @@
     resetSettingsBtn.addEventListener("click", () => {
       const preservedUiTheme = normalizeUiThemeSetting(currentSettings.uiTheme);
       const preservedPalette = normalizePalette(currentPalette);
+      const keptNaming = normalizeNoteNamingSettings(currentSettings);
       currentSettings = defaultSettingsWithAttackSpeed();
       currentSettings.uiTheme = preservedUiTheme;
       currentSettings.colorPalette = preservedPalette;
+      Object.assign(currentSettings, keptNaming);
       persistSettings(currentSettings);
       applySettingsToUI(currentSettings);
       recomputeAllCellColorsAndRender();
