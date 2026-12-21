@@ -131,20 +131,20 @@ Cookie: `tm_pro` (HMAC-signed, 365-day max-age). Revalidation against Polar ever
 
 ---
 
-## Feature Parity Matrix (as of 2026-09-17; temperament rows rechecked 2026-10-02; Note Names row added 2026-12-16; Options layout row added 2026-12-21)
+## Feature Parity Matrix (as of 2026-09-17; temperament rows rechecked 2026-10-02; Note Names row added 2026-12-16; Options layout row added, native release status and Load Image rechecked 2026-12-21)
 
-Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioProjects/TonemapTuner`) that ports from the iOS Swift first and the web second — see its own `CLAUDE.md` for its parity. As of 2026-10-05 iOS has full temperament parity for 1.2 (fixture-proven; merged to iOS `main` 2026-10-05, unreleased); Android has none. Check this table before assuming a feature exists in the file you're editing. iOS column verified against `../tonemap-ios` on 2026-09-17 except where marked.
+Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioProjects/TonemapTuner`) that ports from the iOS Swift first and the web second — see its own `CLAUDE.md` for its parity. Both native apps have full temperament parity since their 1.2 (each passes this repo's temperament fixture). iOS 1.2 is on the App Store and 1.2.1 went to review 2026-11-12; Android 1.2.1 reached Play's internal track 2026-11-12. Neither app has web 2.3 yet: Note Names, Octave numbers, the four-section Options, or the rule that × under Equal temperament turns the bar off for good. Check this table before assuming a feature exists in the file you're editing. iOS column verified against `../tonemap-ios` on 2026-09-17 except where marked.
 
 | Feature | `index.html` (free prod) | `beta.html` (free beta) | `beta-451.html` (Pro / KV) | iOS |
 |---|---|---|---|---|
-| Temperaments, Pitch Center, Custom editor, banner pill | ✓ | ✓ | ✓ | ✓ 1.2 (unreleased) — bar over the grid; temperament-responsive columns; all 5,192 fixture rows match |
-| Customize Temperaments dialog (Temperament, Pitch Center, Anchor, Needle Behavior); `temperamentAnchor` setting; self-stacking banner pill | ✓ | ✓ | ✓ | ✓ 1.2 (unreleased) — Customize sheet; same six settings keys |
+| Temperaments, Pitch Center, Custom editor, banner pill | ✓ | ✓ | ✓ | ✓ 1.2 — bar over the grid; temperament-responsive columns; all 5,192 fixture rows match |
+| Customize Temperaments dialog (Temperament, Pitch Center, Anchor, Needle Behavior); `temperamentAnchor` setting; self-stacking banner pill | ✓ | ✓ | ✓ | ✓ 1.2 — Customize sheet; same six settings keys |
 | Decimal A4 — 0.1 Hz; input not clobbered while typing | ✓ | ✓ | ✓ | ✓ `Double`; field re-formats only when unfocused |
 | Double-tap-zoom suppression (`touch-action: manipulation`) | ✓ | ✓ | ✓ | n/a |
 | Hard Mode — implemented (`HARD_DEADZONE_RATIO`, `biasHard`) | ✓ present, gated | ✓ | ✓ | ✓ |
 | Hard Mode — gated to Pro | ✓ | ✗ **beta unlock** | n/a (Pro build) | ✓ `pro.isPro` |
 | Quick Recorder + spectrum visualizer | ✗ | ✗ | ✓ | ✓ recorder, Pro-gated |
-| Load Image easter egg (Status → Image: draw on a 12×8 canvas, starting from Music/Faces/Game sprites or an image; Apply paints it onto the grid, sets No fade + 8 rows) | ✗ | ✗ | ✓ (2026-12) | ✗ |
+| Load Image easter egg (Status → Image: draw on a 12×8 canvas, starting from Music/Faces/Game sprites or an image; Apply paints it onto the grid, sets No fade + 8 rows) | ✗ | ✗ | ✓ (2026-12) | ✗ — undecided; ask Jeremy before porting |
 | Deactivation flow, `/license-info` | ✗ | ✗ | ✓ | n/a — iOS Pro is the App Store subscription only; Polar key entry removed after App Review 3.1.1 rejection (July 2026), so a web license does not unlock iOS |
 | Railsback stretch, transposition, Note View | ✓ | ✓ | ✓ | ✓ |
 | Note Names (presets, Custom editor, RTL) and Octave numbers | ✓ | ✗ | ✓ | ✗ |
@@ -152,14 +152,15 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 | Release notes / what's new UI | ✓ | ✓ | ✓ | ✓ from 1.2 — opens by itself only after a major update; always in Options → About |
 | Pro upgrade modal | ✓ | ✓ | ✗ (nothing to upsell) | ✓ `ProUpgradeSheet` |
 
-**Ported 2026-09 (web):** temperaments + decimal-A4 fix + touch-action are in all three web builds, and on 2026-09-24 the Customize Temperaments dialog, Anchor setting and banner-pill redesign followed; `node --test tests/*.test.cjs` proves they compute identical targets. iOS port done for 1.2 (2026-10-05; also adopted the web's cubic Railsback curve — iOS had been linear); Android pending — its oracle is `tests/fixtures/temperament-vectors.json`, which covers both anchors, Custom (including normalization), transposition, all four stretch modes, cell edges and both Needle Behavior modes. `docs/temperments.md` lists the settings keys and shipped tables.
+**Ported 2026-09 (web):** temperaments + decimal-A4 fix + touch-action are in all three web builds, and on 2026-09-24 the Customize Temperaments dialog, Anchor setting and banner-pill redesign followed; `node --test tests/*.test.cjs` proves they compute identical targets. iOS port done for 1.2 (2026-10-05; also adopted the web's cubic Railsback curve — iOS had been linear); Android followed in its 1.2 (2026-10). The oracle for both is `tests/fixtures/temperament-vectors.json`, which covers both anchors, Custom (including normalization), transposition, all four stretch modes, cell edges and both Needle Behavior modes. `docs/temperments.md` lists the settings keys and shipped tables.
 
 **Stale reference copy:** the iOS and Android `CLAUDE.md` files point to `tonemap-ios/web_reference_tonemap.live/beta-451.html`. That clone was last updated 2026-05-22 and has no temperaments. Read `beta-451.html` in this repo, or `git pull` that clone first.
 
 **Docs folder:**
 - `docs/temperments.md` — temperament domain reference (data model, reference convention, verified cent tables). Durable; not a task list.
-- `docs/superpowers/specs/2026-12-16-note-names-design.md` — Note Names and Octave numbers spec (presets, settings keys, Custom editor, RTL, fitting). `tests/note-names.test.cjs` is the oracle for the native ports: its preset tables, normalization, octave numbering and rename rules are what iOS and Android must reproduce.
+- `docs/superpowers/specs/2026-12-16-note-names-design.md` — Note Names and Octave numbers spec (presets, settings keys, Custom editor, RTL, fitting). `tests/note-names.test.cjs` is the oracle for the native ports: its preset tables, normalization, octave numbering and rename rules are what iOS and Android must reproduce. It says "Options → Visual"; the settings now live in the Note Names section (layout spec below).
 - `docs/superpowers/specs/2026-12-21-options-layout-design.md` — Options regrouped into four sections, the grouped look shared by Options, Colors and the Customize editors (headings above filled boxes, neutral segmented controls), the Temperament list in Options, the level meter under Mic Gain, and the colour tokens. `tests/options-layout.test.cjs` pins the section and field order the native Settings screens follow, in both `beta-451.html` and `index.html`.
+- `docs/superpowers/specs/2026-12-07-load-image-easter-egg-design.md` — Load Image spec; the overlay's current look is in the layout spec above. `tests/load-image.test.cjs` is the oracle if it is ported (crop, pixel art, palettes, sprites, drawing). Not yet approved for iOS or Android: whether to port it, and free or Pro, is Jeremy's call, since both apps allow exactly two Pro gates (Quick Record, Hard Mode).
 - `docs/superpowers/specs/` and `docs/superpowers/plans/` — design specs and implementation plans. May be partially or fully complete; verify against actual files before acting on them.
 - `docs/plans/` — older implementation plans, same caveat.
 - `tests/` — run `node --test tests/*.test.cjs` (~40 s; no npm). `tuning-harness.cjs` regex-extracts the real tuning engine out of a build and runs it in a `vm`; `temperament.test.cjs` and `fixture-parity.test.cjs` run against every build (`TONEMAP_TARGETS=beta.html` to narrow); `pro-gate.test.cjs` proves Hard Mode is locked in `index.html` and unlocked in `beta.html`; `worker.test.cjs` runs `worker/index.js` against a fake Polar and proves the license check behind `/pro` and `/beta-451` only logs someone out when Polar clearly says no (an error page, expired Polar token, 404 or reshaped reply gets the same grace period as an outage); `generate-temperament-vectors.cjs` regenerates `fixtures/temperament-vectors.json`, the parity oracle for the native ports. Regenerate it only after a deliberate engine change, and check the diff.
