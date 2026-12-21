@@ -10,8 +10,8 @@ Tonemap.live is a browser-based real-time pitch and intonation visualizer for mu
 
 | File | Role |
 |---|---|
-| `beta.html` | **Free-tier beta, being retired by the end of October 2026.** A fork of `index.html`, **not** of `beta-451.html` — it has no recorder. Since the 2026-09 port it has the same features as `index.html`; it differs only in Hard Mode being **unlocked for the beta**, its page metadata, and (from 2026-10-02) a farewell What's New notice shown on every launch that points testers to tonemap.live. The test suite runs against all three builds (`node --test tests/*.test.cjs`); the frozen fixture in `tests/fixtures/` was generated from this file. |
-| `index.html` | **Production (free-tier public app).** Hard Mode implemented but Pro-gated, no recorder. Same code as beta.html as of 2026-09 apart from the gate and page metadata. Receives finished, tested features from `beta.html`. Do not add half-finished features here. |
+| `beta.html` | **Free-tier beta, being retired by the end of October 2026.** A fork of `index.html`, **not** of `beta-451.html` — it has no recorder. Since the 2026-09 port it has the same features as `index.html` except Note Names / Octave numbers (see below); it also differs in Hard Mode being **unlocked for the beta**, its page metadata, and (from 2026-10-02) a farewell What's New notice shown on every launch that points testers to tonemap.live. It does not have Note Names / Octave numbers (added to `index.html` and `beta-451.html` in 2.3, 2026-12). The test suite runs against all three builds (`node --test tests/*.test.cjs`); the frozen fixture in `tests/fixtures/` was generated from this file. |
+| `index.html` | **Production (free-tier public app).** Hard Mode implemented but Pro-gated, no recorder. Same code as beta.html as of 2026-09 apart from the gate and page metadata; since 2.3 (2026-12) it also has Note Names / Octave numbers, which beta.html lacks. Receives finished, tested features from `beta-451.html`, ported by hand without its Pro-only code (`beta.html` is retired; never copy it over `index.html`). Do not add half-finished features here. |
 | `beta-451.html` | **Pro app source.** The file uploaded to Cloudflare KV as `pro-app.html` (see Common Tasks). Has the full recorder, spectrum visualizer, slow-motion playback, deactivation flow, license-info, and Hard Mode with no gates. Also the **reference file for the iOS port** — iOS parity bugs are resolved by reading this file first. Pages also serves it at `/beta-451` as Jeremy's test bed, but the Worker sits in front of that path: only a browser with a valid `tm_pro` cookie (same check as `/pro`) gets the page; everyone else is sent to `/activate`. The source stays public in the repo on purpose. |
 | `worker/index.js` | Cloudflare Worker handling `/activate`, `/pro`, `/deactivate`, `/license-info`, and gating `/beta-451`. |
 | `worker/wrangler.toml` | Worker routing config. Routes are live for `tonemap.live` only. It also lists `www.tonemap.live` routes, but the Worker does not run there (see Worker Routes). |
@@ -47,7 +47,7 @@ The split was intentionally simplified post-launch to give free users a better e
 | Performance Pitch (A4) | Full 100–1000 Hz range + custom | Same |
 | Quick Recorder | ✗ (not in `index.html` or `beta.html`) | ✓ (`beta-451.html`) |
 
-**Free for everyone (not gated):** Performance Pitch (A4), History, Color Hold, Transposition (all keys), Stretch Tuning (None / Minimal / Medium / Full Railsback), "Rows start with" (any note), accidentals, palette colors, Note View, mic gain / noise reduction, all other UI options.
+**Free for everyone (not gated):** Performance Pitch (A4), History, Color Hold, Transposition (all keys), Stretch Tuning (None / Minimal / Medium / Full Railsback), "Rows start with" (any note), accidentals, Note Names (all presets and Customize Note Names), Octave numbers, palette colors, Note View, mic gain / noise reduction, all other UI options.
 
 If you're tempted to add a Pro gate to a setting that isn't in the table above, stop — that's a deliberate product decision, not an oversight.
 
@@ -69,7 +69,7 @@ const FREE_ALLOWED = Object.freeze({
 function isProLockedValue(type, value) { ... }
 function openProModal(featureKey) { ... }
 ```
-That table is `index.html`'s. In `beta.html` it is `Object.freeze({})` — Hard Mode is deliberately unlocked there for the beta. **When porting `beta.html` features to `index.html`, keep `index.html`'s gate; the unlock does not travel.** `beta-451.html` has no `FREE_ALLOWED` at all (Pro build). `isProLockedValue()` returns `false` for any type absent from the table, so the listeners that call it need no changes in either direction.
+That table is `index.html`'s. In `beta.html` it is `Object.freeze({})` — Hard Mode is deliberately unlocked there for the beta. **When porting features to `index.html` (from `beta-451.html` now that `beta.html` is retired), keep `index.html`'s gate; the unlock does not travel.** `beta-451.html` has no `FREE_ALLOWED` at all (Pro build). `isProLockedValue()` returns `false` for any type absent from the table, so the listeners that call it need no changes in either direction.
 
 ### Recorder Spectrum (beta-451.html only)
 - Constants: `RECORDER_SPECTRUM_POINTS = 48`, `RECORDER_SPECTRUM_MIN_HZ = 80`, `RECORDER_SPECTRUM_MAX_HZ = 8000`, `RECORDER_SPECTRUM_EMA_ALPHA = 0.15`
@@ -112,7 +112,7 @@ Static files (`index.html`, `beta.html`, `beta-451.html`, etc.) served by Cloudf
 Do not propose splitting into separate JS/CSS files, introducing a build step, or adding npm dependencies. The single-file, no-build architecture is intentional and must be preserved.
 
 ### Never touch `index.html` with in-progress features
-`index.html` is production. Only merge from `beta.html` when a feature is finished and tested, and keep Hard Mode gated when you do. `beta-451.html` is a separate Pro build — features must be ported to it explicitly; nothing flows there automatically.
+`index.html` is production. Only port a feature here (from `beta-451.html`, by hand, without its Pro-only code) when it is finished and tested, and keep Hard Mode gated when you do. `beta.html` is retired and lacks Note Names: never merge or copy it over `index.html`. `beta-451.html` is a separate Pro build — features must be ported to it explicitly; nothing flows there automatically.
 
 ---
 
@@ -131,7 +131,7 @@ Cookie: `tm_pro` (HMAC-signed, 365-day max-age). Revalidation against Polar ever
 
 ---
 
-## Feature Parity Matrix (as of 2026-09-17; temperament rows rechecked 2026-10-02)
+## Feature Parity Matrix (as of 2026-09-17; temperament rows rechecked 2026-10-02; Note Names row added 2026-12-16; Options layout row added 2026-12-21)
 
 Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioProjects/TonemapTuner`) that ports from the iOS Swift first and the web second — see its own `CLAUDE.md` for its parity. As of 2026-10-05 iOS has full temperament parity for 1.2 (fixture-proven; merged to iOS `main` 2026-10-05, unreleased); Android has none. Check this table before assuming a feature exists in the file you're editing. iOS column verified against `../tonemap-ios` on 2026-09-17 except where marked.
 
@@ -147,6 +147,8 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 | Load Image easter egg (Status → Image: draw on a 12×8 canvas, starting from Music/Faces/Game sprites or an image; Apply paints it onto the grid, sets No fade + 8 rows) | ✗ | ✗ | ✓ (2026-12) | ✗ |
 | Deactivation flow, `/license-info` | ✗ | ✗ | ✓ | n/a — iOS Pro is the App Store subscription only; Polar key entry removed after App Review 3.1.1 rejection (July 2026), so a web license does not unlock iOS |
 | Railsback stretch, transposition, Note View | ✓ | ✓ | ✓ | ✓ |
+| Note Names (presets, Custom editor, RTL) and Octave numbers | ✓ | ✗ | ✓ | ✗ |
+| Options in four sections (Tuning, Note Names, Display, Microphone), headings above filled boxes; one grouped look for Options, Colors and the Customize editors; Temperament list in Options; Temperament Bar Show / Hide | ✓ (Hard keeps its ★ Pro gate) | ✗ | ✓ | ✗ |
 | Release notes / what's new UI | ✓ | ✓ | ✓ | ✓ from 1.2 — opens by itself only after a major update; always in Options → About |
 | Pro upgrade modal | ✓ | ✓ | ✗ (nothing to upsell) | ✓ `ProUpgradeSheet` |
 
@@ -156,6 +158,8 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 
 **Docs folder:**
 - `docs/temperments.md` — temperament domain reference (data model, reference convention, verified cent tables). Durable; not a task list.
+- `docs/superpowers/specs/2026-12-16-note-names-design.md` — Note Names and Octave numbers spec (presets, settings keys, Custom editor, RTL, fitting). `tests/note-names.test.cjs` is the oracle for the native ports: its preset tables, normalization, octave numbering and rename rules are what iOS and Android must reproduce.
+- `docs/superpowers/specs/2026-12-21-options-layout-design.md` — Options regrouped into four sections, the grouped look shared by Options, Colors and the Customize editors (headings above filled boxes, neutral segmented controls), the Temperament list in Options, the level meter under Mic Gain, and the colour tokens. `tests/options-layout.test.cjs` pins the section and field order the native Settings screens follow, in both `beta-451.html` and `index.html`.
 - `docs/superpowers/specs/` and `docs/superpowers/plans/` — design specs and implementation plans. May be partially or fully complete; verify against actual files before acting on them.
 - `docs/plans/` — older implementation plans, same caveat.
 - `tests/` — run `node --test tests/*.test.cjs` (~40 s; no npm). `tuning-harness.cjs` regex-extracts the real tuning engine out of a build and runs it in a `vm`; `temperament.test.cjs` and `fixture-parity.test.cjs` run against every build (`TONEMAP_TARGETS=beta.html` to narrow); `pro-gate.test.cjs` proves Hard Mode is locked in `index.html` and unlocked in `beta.html`; `worker.test.cjs` runs `worker/index.js` against a fake Polar and proves the license check behind `/pro` and `/beta-451` only logs someone out when Polar clearly says no (an error page, expired Polar token, 404 or reshaped reply gets the same grace period as an outage); `generate-temperament-vectors.cjs` regenerates `fixtures/temperament-vectors.json`, the parity oracle for the native ports. Regenerate it only after a deliberate engine change, and check the diff.
@@ -165,7 +169,7 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 ## Common Tasks
 
 ### Adding a new control
-1. Add HTML in the options panel (`right-scroll` section)
+1. Add HTML in the options panel: an `.option-field` inside the right section's `.options-grid` (Tuning, Note Names, Display or Microphone), in the order it should appear, and add it to `tests/options-layout.test.cjs`
 2. Update `updateDebugPanel()` if needed
 3. Add DOM ref near the other `getElementById` calls (search for `getElementById("aRefInput")` — line numbers drift)
 4. Wire event listener in init section

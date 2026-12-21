@@ -123,6 +123,22 @@
     --ui-footer-text: rgba(226,232,240,0.85);
     --ui-text-muted-strong: #cbd5e1;
 
+    /* Grouped overlays (Options, Colors, the Customize editors): the card is
+       the page, groups are filled boxes, fields a subtle fill. */
+    --ov-page: #0f1729;
+    --ov-group: #1d283a;
+    --ov-field: #151f31;
+    --ov-well: #151f31;
+    --ov-seg-text: #cbd5e1;
+    --ov-seg-on: #44546e;
+    --ov-seg-on-text: #f8fafc;
+    --ov-seg-on-shadow: 0 1px 2px rgba(0,0,0,0.35);
+    --ov-heading: #94a3b8;
+    --ov-line: rgba(148,163,184,0.16);
+    --ov-info-border: #55657c;
+    --new-badge-text: #fbbf24;
+    --new-badge-bg: rgba(251,191,36,0.14);
+
     --edge-controls-bg: transparent;
     --edge-controls-shadow: none;
   }
@@ -169,6 +185,20 @@
 
     --ui-footer-text: #334155;
     --ui-text-muted-strong: #334155;
+
+    --ov-page: #f1f5f9;
+    --ov-group: #ffffff;
+    --ov-field: #f1f5f9;
+    --ov-well: #eef2f6;
+    --ov-seg-text: #334155;
+    --ov-seg-on: #ffffff;
+    --ov-seg-on-text: #0f172a;
+    --ov-seg-on-shadow: 0 1px 3px rgba(15,23,42,0.18), 0 0 0 0.5px rgba(15,23,42,0.06);
+    --ov-heading: #5b6b80;
+    --ov-line: rgba(100,116,139,0.22);
+    --ov-info-border: #a3afbf;
+    --new-badge-text: #854d0e;
+    --new-badge-bg: rgba(245,158,11,0.16);
 
     --edge-controls-bg: transparent;
     --edge-controls-shadow: none;
@@ -1264,7 +1294,9 @@
   }
 
   #note {
-    font-size: var(--note-font-size);
+    /* --note-fit is set only when the name is wider than the readout's own
+       space (fitNoteReadout); otherwise this is today's size. */
+    font-size: calc(var(--note-font-size) * var(--note-fit, 1));
     font-weight: 600;
     line-height: 1;
     color: var(--text-lite);
@@ -1300,11 +1332,45 @@
     min-width: 1ch;
     text-align: center;
   }
+  /* A name stays on one line (ファ, or a custom name with a space, used to
+     break in two when the slot was narrow); fitNoteReadout shrinks it instead.
+     Status text (Paused, Mic Disabled) still wraps as before. */
+  #note:not(.note-status-mode) .note-letter {
+    white-space: nowrap;
+  }
 
   .note-accidental {
     display: inline-block;
     min-width: 0.85ch;
     text-align: left;
+  }
+
+  /* Still too wide at the smallest size (fitNoteReadout also caps the width):
+     a natural gives back the space kept for a ♯/♭, then the name ends in "…"
+     (at its own end, so on the left for a right-to-left name); ♯/♭ and octave
+     stay whole. */
+  #note.note-tight .note-accidental.empty {
+    display: none;
+  }
+  #note.note-tight .note-letter {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #note.note-tight .note-accidental,
+  #note.note-tight .note-octave {
+    flex-shrink: 0;
+  }
+  #note.note-rtl.note-tight .note-letter {
+    direction: rtl;
+  }
+
+  /* Right-to-left names: the accidental sits on the left of the name, the octave stays right. */
+  #note.note-rtl .note-accidental {
+    order: -1;
+    text-align: right;
   }
 
   .note-accidental.empty {
@@ -1887,65 +1953,44 @@
     gap: 1.25rem;
   }
 
+  /* ---- Options: four sections, each a heading above a filled box ----
+     Tuning, Note Names, Display, Microphone (spec:
+     docs/superpowers/specs/2026-12-21-options-layout-design.md). Fields sit in
+     document order inside their section's own two-column grid. The look comes
+     from the grouped-overlay rules further down. */
+  .options-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+
   .options-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 1.5625rem;
-    column-gap: 1.5625rem;
+    row-gap: 1.05rem;
+    column-gap: 1.5rem;
+    padding: 1rem 1.1rem 1.15rem;
   }
 
-  .options-section-label {
-    grid-column: 1 / -1;
-    margin: 0;
-    padding: 0.12rem 0 0.18rem;
-    font-size: 0.76rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+  /* The level meter under the Mic Gain slider. */
+  .mic-level-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  #optMicGain .rms-gauge {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .mic-level-caption {
+    font-size: 0.7rem;
     color: var(--text-dim);
-    border-bottom: 1px solid var(--ui-overlay-card-border);
   }
-
-  /* Tightens the space under a section heading. This must list exactly the fields
-     in the FIRST row of each section -- Core Tuning, Visual, Advanced. #optNoteViewStyle
-     used to be here from an older field order; it sits in row 2 of Visual, so the
-     pull-up was shortening a gap between two ordinary rows instead. */
-  .options-grid #optRowsStart,
-  .options-grid #optAccidentals,
-  .options-grid #optAgc,
-  .options-grid #optLevelsMonitorField {
-    margin-top: -0.7rem;
-  }
-
-  .options-grid .option-field {
-    order: 100;
-  }
-
-  #optSectionCore { order: 0; }
-  #optSectionVisual { order: 5; }
-    #optSectionAdvanced { order: 15; }
-
-  #optMode { order: 1; }
-  #optPerformancePitch { order: 2; }
-  #optTransposition { order: 3; }
-  #optStretchTuning { order: 4; }
-
-  #optRowsStart { order: 6; }
-  #optAccidentals { order: 7; }
-  #optNoteViewStyle { order: 8; }
-  #optNeedleDirection { order: 9; }
-
-  /* Last row of Core Tuning. Same order as Stretch Tuning; equal orders keep
-     document order, and this field comes after Stretch in the markup. */
-  #optShowTemperamentBar { order: 4; }
-
-  #optAgc { order: 16; }
-  #optLevelsMonitorField { order: 17; }
-  #optMicGain { order: 18; }
-  #optNoiseReduction { order: 19; }
-  #optOnsetFilter { order: 20; }
-  #optHistory { order: 21; }
-  #optColorHold { order: 22; }
 
   #optMicGain .mic-adj-wrap,
   #optNoiseReduction .mic-adj-wrap { width: 100%; }
@@ -2196,6 +2241,36 @@
     background: var(--ui-overlay-footer-bg);
   }
 
+  /* Low-key footer buttons: Options' Keyboard / Status / Note Stats and
+     Status's What's New. Smaller than the header actions, never filled. The
+     second selector outranks .overlay-button-stack button's padding. */
+  .overlay-footer-btn,
+  .overlay-button-stack button.overlay-footer-btn {
+    font-size: 0.7rem;
+    padding: 0.2rem 0.6rem;
+  }
+
+  /* "✦ New" after a new setting's label; gone once the setting has been used
+     (NOTE_NAMES_NEW_SEEN_KEY). */
+  .new-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--new-badge-bg);
+    color: var(--new-badge-text);
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-style: italic;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  .new-badge[hidden] {
+    display: none;
+  }
+
   .options-overlay-footer .overlay-button-stack {
     display: flex;
     width: 100%;
@@ -2324,20 +2399,6 @@
     width: 50%;
     max-width: 50%;
     flex: 0 0 50%;
-  }
-
-  /* Microphone Volume Level: full-width meter on its own line, sized to the
-     same height as the On/Off toggle buttons (.theme-mode-label box model). */
-  #optLevelsMonitorField .opt-control { width: 100%; }
-  #optLevelsMonitorField .rms-gauge {
-    width: 100%;
-    max-width: none;
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-  #optLevelsMonitorField .rms-gauge-track {
-    box-sizing: border-box;
-    height: calc(1.1 * clamp(0.62rem, 1.35vw, 0.75rem) + 2 * clamp(0.34rem, 0.95vw, 0.42rem) + 2px);
   }
 
   .bgn-slider-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
@@ -2683,6 +2744,107 @@
       grid-template-rows: none;
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+
+  /* ---- Customize Note Names editor ---- */
+  /* Reuses the temperament editor's card, header and field rules; only the
+     12-row table, the preview line and the Delete button are its own. */
+  .note-names-rows {
+    display: grid;
+    grid-template-columns: 4.2rem minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.35rem 0.6rem;
+  }
+
+  .note-names-col-head {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+
+  .note-names-row-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-lite);
+    white-space: nowrap;
+  }
+
+  .note-names-rows input[type="text"] {
+    min-width: 0;
+    width: 100%;
+    padding: 0.28rem 0.4rem;
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--text-lite);
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border-dim) 65%, transparent);
+    border-radius: 0.35rem;
+  }
+
+  /* Safari on iPhone zooms the page into a text box under 16 px, so touch
+     devices get 16 px boxes. Desktop keeps 0.85rem. */
+  @media (pointer: coarse) {
+    .note-names-rows input[type="text"] {
+      font-size: 16px;
+    }
+  }
+
+  .note-names-rows input[type="text"]:focus {
+    outline: none;
+    border-color: var(--accent-green);
+  }
+
+  .note-names-rows input[type="text"].is-too-long {
+    border-color: var(--warn-color);
+    box-shadow: 0 0 0 0.15rem color-mix(in srgb, var(--warn-color) 22%, transparent);
+  }
+
+  .note-names-rows input[type="text"]::placeholder {
+    color: var(--text-dim);
+    opacity: 0.6;
+  }
+
+  .note-names-preview-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    margin-top: 0.9rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid color-mix(in srgb, var(--border-dim) 42%, transparent);
+  }
+
+  .note-names-preview-label {
+    flex: 0 0 auto;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+  }
+
+  .note-names-preview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.7rem;
+    min-width: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-lite);
+  }
+
+  /* Rendered with noteLabelHtml(), as the grid renders its labels. */
+  .note-names-preview .flat-sym {
+    font-size: 1.25em;
+    line-height: 1;
+  }
+
+  .note-names-footer {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 1rem;
+  }
+
+  /* Nothing to delete until custom names have been saved. */
+  button.overlay-action-btn.note-names-delete-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
   }
 
   .pro-modal-overlay {
@@ -3319,6 +3481,244 @@
     gap: 0.55rem;
   }
 
+  /* ---- Grouped overlays ----
+     Options, Colors and the two Customize editors; Status, Note Stats, What's
+     New and the info popups take the card colors only. Apple's grouped-inset
+     pattern: the card is the page, each group is a filled box with no outline
+     and a quiet heading above it, labels are regular weight, fields are a
+     subtle fill, and the picked segment is a neutral raised pill. Green is
+     kept for the confirm buttons and live feedback. */
+  .ov-grouped {
+    --ui-overlay-scroll-fade-top: var(--ov-page);
+    --ui-overlay-scroll-fade-bottom: var(--ov-page);
+    background: var(--ov-page);
+    backdrop-filter: none;
+  }
+
+  .ov-grouped .options-overlay-header,
+  .ov-grouped .status-overlay-header,
+  .ov-grouped .pro-modal-header {
+    background: var(--ov-page);
+    border-bottom: 1px solid var(--ov-line);
+    backdrop-filter: none;
+  }
+
+  .ov-grouped .options-overlay-footer,
+  .ov-grouped .status-footer {
+    background: var(--ov-page);
+    border-top: 1px solid var(--ov-line);
+  }
+
+  .ov-grouped .options-overlay-body,
+  .ov-grouped .status-overlay-body {
+    padding-top: 1.1rem;
+  }
+
+  .ov-grouped .options-section-title,
+  .ov-group-title {
+    margin: 0 0.25rem 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ov-heading);
+  }
+
+  .ov-grouped .options-grid,
+  .ov-grouped .ov-group-box {
+    background: var(--ov-group);
+    border: 0;
+    border-radius: 0.75rem;
+  }
+
+  .ov-grouped .status-section {
+    background: var(--ov-group);
+    border-color: transparent;
+  }
+
+  /* Labels: regular weight, info button right after the label. */
+  .ov-grouped .opt-label-row {
+    justify-content: flex-start;
+    gap: 0.4rem;
+  }
+
+  /* Source order: label, info button, then any badge. Overrides the
+     order / margin-left: auto that index.html's label rows carry. */
+  .ov-grouped .opt-label-row > * {
+    order: 0;
+    margin-left: 0;
+  }
+
+  .ov-grouped .option-field .opt-label {
+    font-weight: 400;
+    color: var(--text-lite);
+  }
+
+  .ov-grouped .option-field .opt-control,
+  .ov-grouped .option-field .opt-control-slider,
+  .ov-grouped .option-field .opt-hint,
+  .ov-grouped .opt-session-note {
+    padding-left: 0;
+  }
+
+  .ov-grouped .info-btn {
+    position: relative;
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    min-height: 18px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    background: transparent;
+    color: var(--text-dim);
+    border-color: var(--ov-info-border);
+  }
+
+  /* An 18px circle is too small to tap; widen the hit area, not the circle. */
+  .ov-grouped .info-btn::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+
+  /* Segmented controls: a well, with the picked choice a raised neutral pill. */
+  .ov-grouped .theme-mode-wrap {
+    box-sizing: border-box;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid transparent;
+    border-radius: 0.55rem;
+    background: var(--ov-well);
+  }
+
+  .ov-grouped .theme-mode-label {
+    border-color: transparent;
+    border-radius: 0.42rem;
+    color: var(--ov-seg-text);
+    font-weight: 500;
+    /* Tighter sides so three choices (Octave Numbers) fit on a phone. */
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
+  }
+
+  .ov-grouped .theme-mode-label:hover {
+    border-color: transparent;
+    color: var(--text-lite);
+  }
+
+  .ov-grouped .theme-mode-radio:checked + .theme-mode-label {
+    background-color: var(--ov-seg-on);
+    border-color: transparent;
+    color: var(--ov-seg-on-text);
+    font-weight: 600;
+    box-shadow: var(--ov-seg-on-shadow);
+  }
+
+  .ov-grouped .theme-mode-radio:focus-visible + .theme-mode-label {
+    border-color: transparent;
+    color: var(--text-lite);
+    box-shadow: 0 0 0 2px var(--accent-green);
+  }
+
+  /* Fields: a subtle fill, no outline until focused. */
+  .ov-grouped select,
+  .ov-grouped .a-ref-input,
+  .ov-grouped .temperament-custom-btn,
+  .ov-grouped .temp-row input[type="number"],
+  .ov-grouped .note-names-rows input[type="text"] {
+    background-color: var(--ov-field);
+    border-color: transparent;
+  }
+
+  .ov-grouped .temperament-custom-btn {
+    border-radius: 0.5rem;
+    font-weight: 500;
+  }
+
+  .ov-grouped .temperament-custom-btn:hover,
+  .ov-grouped .temperament-custom-btn:focus-visible {
+    border-color: var(--accent-green);
+    outline: none;
+  }
+
+  .ov-grouped .temperament-custom-btn[aria-pressed="true"] {
+    background-color: rgba(34,197,94,0.12);
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+  }
+
+  .ov-grouped select:focus-visible,
+  .ov-grouped .a-ref-input:focus,
+  .ov-grouped .temp-row input[type="number"]:focus,
+  .ov-grouped .note-names-rows input[type="text"]:focus {
+    border-color: var(--accent-green);
+    outline: none;
+  }
+
+  /* Warnings outrank the borderless look (and focus). */
+  .ov-grouped select.alert,
+  .ov-grouped input[type="number"].invalid,
+  .ov-grouped .temp-row input[type="number"]:invalid,
+  .ov-grouped .note-names-rows input[type="text"].is-too-long {
+    border-color: var(--warn-color);
+  }
+
+  /* Pulldowns, the A4 box and Customize... match the segmented controls' height:
+     a choice's line box and padding (.theme-mode-label) plus the well's 2px
+     padding and 1px border on each side. */
+  .ov-grouped select,
+  .ov-grouped .a-ref-input,
+  .ov-grouped .temperament-custom-btn {
+    box-sizing: border-box;
+    min-height: calc(1.1 * clamp(0.62rem, 1.35vw, 0.75rem) + 2 * clamp(0.34rem, 0.95vw, 0.42rem) + 8px);
+  }
+
+  /* Customize editors: the fields, the cents table and the names table are
+     boxes; the explanation and Hz readouts sit on the page between them. */
+  .ov-grouped .temp-editor-load {
+    padding: 1rem 1.1rem 1.15rem;
+    margin-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .ov-grouped .temp-editor-note,
+  .ov-grouped .temp-editor-hz {
+    padding: 0 0.25rem;
+  }
+
+  .ov-grouped .temp-editor-rows,
+  .ov-grouped .note-names-rows {
+    padding: 0.85rem 1.1rem;
+  }
+
+  .ov-grouped .note-names-preview-row {
+    margin-top: 0.75rem;
+    padding: 0.8rem 1.1rem;
+    border-top: 0;
+  }
+
+  .ov-grouped .note-names-delete-btn {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-dim);
+  }
+
+  /* Colors: each panel is a heading above a box. */
+  .palette-grid .ov-group {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .ov-grouped .palette-grid .ov-group-box {
+    padding: 0.9rem 1rem;
+  }
+
+  /* The swatch keeps its own colors; the drop shadow, clipped by the preview's
+     scroll box, showed as a grey strip on the flat box. */
+  .ov-grouped .palette-gradient {
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25);
+  }
+
   @media (max-aspect-ratio: 1/1) {
     body {
       padding-top: max(0.75rem, calc(var(--safe-area-top) + 0.5rem));
@@ -3657,6 +4057,17 @@
   }
 
   @media (max-width: 640px) {
+    /* The section boxes add their own padding, so give the panel's back. */
+    .options-overlay-body.scroll-fade-y {
+      padding-left: 0.85rem;
+      padding-right: 0.85rem;
+    }
+    .options-grid {
+      padding: 0.85rem 0.8rem 1rem;
+    }
+  }
+
+  @media (max-width: 640px) {
     .options-grid {
       /* minmax(0, ...) not 1fr: a bare 1fr can't shrink below its widest
          control (the long Transposition select), which pushed the body
@@ -3693,6 +4104,13 @@
     line-height: 1;
     min-height: 0;
     transition: background-color 0.1s linear;
+  }
+
+  /* Set by fitGridLabels only when a label would widen its column too much or
+     the labels no longer fit the grid: every column goes back to its own share,
+     and each label is fitted to its cell. */
+  .grid-surface.labels-fitted > .grid-cell {
+    min-width: 0;
   }
 
   .grid-cell.visited {
@@ -3737,6 +4155,45 @@
     position: relative;
     z-index: 1;
     text-shadow: var(--grid-note-glow);
+    /* A custom name with a space stays on one line. */
+    white-space: nowrap;
+    /* --label-fit is set on a label only when it is wider than its own cell
+       (fitGridLabels), never because a neighbour is long. */
+    font-size: calc(var(--label-fit, 1) * 1em);
+  }
+
+  /* Still too wide at the smallest size: a trailing ♯/♭ moves to a second line
+     and the name is cut with "…" if it still does not fit. */
+  .grid-cell .note-label.label-stacked {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .grid-cell .note-label .note-stack {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    min-width: 0;
+  }
+
+  .grid-cell .note-label .note-base {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* Room above and below for the text glow, which overflow: hidden would
+       otherwise clip. */
+    padding: 0.1em 0;
+    margin: -0.1em 0;
+  }
+
+  .grid-cell .note-label .note-acc {
+    margin-top: 0.05em;
+  }
+
+  .grid-cell .note-label.label-stacked sup {
+    flex-shrink: 0;
   }
 
   .grid-cell .note-label sup {
@@ -4074,7 +4531,7 @@
 <body>
 
 <script>
-  window.APP_VERSION = "2.2";
+  window.APP_VERSION = "2.3";
   // If the user has the non-HttpOnly Pro flag cookie, send them straight to
   // /pro. The real HttpOnly HMAC cookie (tm_pro) isn't visible to JS, so the
   // Worker sets tm_pro_flag=1 alongside it as a client-readable hint. Worker
@@ -4255,7 +4712,7 @@
 </div>
 
 <div id="optionsOverlay" class="options-overlay" aria-hidden="true">
-      <div class="options-overlay-card" role="dialog" aria-modal="true" aria-labelledby="optionsOverlayTitle">
+      <div class="options-overlay-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="optionsOverlayTitle">
         <div class="options-overlay-header">
           <div class="options-overlay-title" id="optionsOverlayTitle">
             Options
@@ -4263,17 +4720,46 @@
           <div class="options-header-actions">
             <button id="optionsPaletteBtn" class="options-btn overlay-nav-btn overlay-action-btn overlay-action-pill" type="button">Colors</button>
             <button id="resetSettingsBtn" class="reset-btn-secondary overlay-action-btn" type="button">Reset</button>
-            <button id="optionsCloseBtn" class="options-close-btn options-apply-btn overlay-action-btn" type="button" aria-label="Apply and close options overlay">Apply ✕</button>
+            <button id="optionsCloseBtn" class="options-close-btn options-apply-btn overlay-action-btn" type="button" aria-label="Close Options">Done</button>
           </div>
         </div>
     <div class="options-overlay-body scroll-fade-y">
-      <div class="options-grid">
-        <p id="optSectionCore" class="options-section-label">Core Tuning</p>
+      <div class="options-sections">
+      <section class="options-section" id="optSectionTuning" aria-labelledby="optSectionTuningTitle">
+        <h3 class="options-section-title" id="optSectionTuningTitle">Tuning</h3>
+        <div class="options-grid">
+        <div class="option-field" id="optMode">
+          <div class="opt-label-row">
+            <label id="sensitivityLabel" class="opt-label" for="sensitivityModeMedium">Mode</label>
+            <button class="info-btn" type="button" data-info-key="mode" aria-label="Learn about Mode options">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap" role="radiogroup" aria-label="Mode">
+              <div class="theme-mode-item">
+                <input id="sensitivityModeRelaxed" class="theme-mode-radio" type="radio" name="sensitivityMode" value="relaxed" />
+                <label class="theme-mode-label" for="sensitivityModeRelaxed" title="Vocal-friendly, forgiving dead zone and smoothing">Relaxed</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="sensitivityModeMedium" class="theme-mode-radio" type="radio" name="sensitivityMode" value="medium" />
+                <label class="theme-mode-label" for="sensitivityModeMedium" title="Balanced response and dead zone">Medium</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="sensitivityModeHard" class="theme-mode-radio" type="radio" name="sensitivityMode" value="hard" />
+                <label class="theme-mode-label pro-locked-choice" for="sensitivityModeHard" title="Hard Mode is available in Tonemap Pro">Hard <span class="pro-brand">★ Pro</span></label>
+              </div>
+            </div>
+            <select id="sensitivitySelect" class="select-replaced-hidden" aria-hidden="true">
+              <option value="relaxed">Relaxed (Vocal - forgiving)</option>
+              <option value="medium" selected>Medium (medium response)</option>
+              <option value="hard">Hard (small dead zone, fast response)</option>
+            </select>
+          </div>
+        </div>
+
         <div class="option-field" id="optPerformancePitch">
           <div class="opt-label-row">
             <label class="opt-label" for="aRefSelect">Performance Pitch</label>
             <button class="info-btn" type="button" data-info-key="a4" aria-label="Learn about Performance Pitch (A4)">i</button>
-            
           </div>
           <div class="opt-control a-ref-control">
             <div class="a-ref-inline">
@@ -4313,214 +4799,6 @@
           <p class="opt-error" id="aRefError" role="alert" aria-live="polite"></p>
         </div>
 
-        <div class="option-field" id="optMode">
-          <div class="opt-label-row">
-            <label id="sensitivityLabel" class="opt-label" for="sensitivityModeMedium">Mode</label>
-            <button class="info-btn" type="button" data-info-key="mode" aria-label="Learn about Mode options">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap" role="radiogroup" aria-label="Mode">
-              <div class="theme-mode-item">
-                <input id="sensitivityModeRelaxed" class="theme-mode-radio" type="radio" name="sensitivityMode" value="relaxed" />
-                <label class="theme-mode-label" for="sensitivityModeRelaxed" title="Vocal-friendly, forgiving dead zone and smoothing">Relaxed</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="sensitivityModeMedium" class="theme-mode-radio" type="radio" name="sensitivityMode" value="medium" />
-                <label class="theme-mode-label" for="sensitivityModeMedium" title="Balanced response and dead zone">Medium</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="sensitivityModeHard" class="theme-mode-radio" type="radio" name="sensitivityMode" value="hard" />
-                <label class="theme-mode-label pro-locked-choice" for="sensitivityModeHard" title="Hard Mode is available in Tonemap Pro">Hard <span class="pro-brand">★ Pro</span></label>
-              </div>
-            </div>
-            <select id="sensitivitySelect" class="select-replaced-hidden" aria-hidden="true">
-              <option value="relaxed">Relaxed (Vocal - forgiving)</option>
-              <option value="medium" selected>Medium (medium response)</option>
-              <option value="hard">Hard (small dead zone, fast response)</option>
-            </select>
-          </div>
-        </div>
-
-        <p id="optSectionVisual" class="options-section-label">Visual</p>
-        <p id="optSectionAdvanced" class="options-section-label">Advanced</p>
-        <div class="option-field" id="optNoteViewStyle">
-          <div class="opt-label-row">
-            <label class="opt-label" for="noteViewStyleBalloons">Note View Style</label>
-            <button class="info-btn" type="button" data-info-key="noteViewStyle" aria-label="Learn about Note View Style">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Note View Style">
-              <div class="theme-mode-item">
-                <input id="noteViewStyleBalloons" class="theme-mode-radio" type="radio" name="noteViewStyleMode" value="balloons" />
-                <label class="theme-mode-label" for="noteViewStyleBalloons" title="Shows average intonation with one color per note">Balloons</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="noteViewStyleRibbons" class="theme-mode-radio" type="radio" name="noteViewStyleMode" value="ribbons" />
-                <label class="theme-mode-label" for="noteViewStyleRibbons" title="Shows intonation changes over time with colored bands">Ribbons</label>
-              </div>
-            </div>
-            <select id="noteViewStyleSelect" class="select-replaced-hidden" aria-hidden="true">
-              <option value="balloons" title="Shows average intonation with single color">Balloons (average color)</option>
-              <option value="ribbons" title="Shows intonation changes over time with colored bands">Ribbons (intonation over time)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="option-field" id="optAgc">
-          <div class="opt-label-row">
-            <label class="opt-label" for="agcOn">Automatic Gain Control</label>
-            <button class="info-btn" type="button" data-info-key="agc" aria-label="Learn about Automatic Gain Control">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Automatic Gain Control">
-              <div class="theme-mode-item">
-                <input id="agcOn" class="theme-mode-radio" type="radio" name="agcEnabled" value="on" />
-                <label class="theme-mode-label" for="agcOn">On</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="agcOff" class="theme-mode-radio" type="radio" name="agcEnabled" value="off" />
-                <label class="theme-mode-label" for="agcOff">Off</label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="option-field" id="optLevelsMonitorField">
-          <div class="opt-label-row">
-            <label class="opt-label">Microphone Volume Level</label>
-            <button class="info-btn" type="button" data-info-key="micLevel" aria-label="Learn about Microphone Volume Level">i</button>
-          </div>
-          <div id="optLevelsMonitor" class="opt-control">
-            <div class="rms-gauge" aria-hidden="true">
-              <div class="rms-gauge-track">
-                <div id="rmsGaugeFill" class="rms-gauge-fill gray"></div>
-                <div id="rmsGaugeThreshold" class="rms-gauge-threshold"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="option-field" id="optMicGain">
-          <div class="opt-label-row">
-            <label class="opt-label" for="micGain">Mic Gain</label>
-            <button class="info-btn" type="button" data-info-key="micGain" aria-label="Learn about Mic Gain">i</button>
-          </div>
-          <div class="mic-adj-wrap">
-            <input id="micGain" type="range" min="0" max="1" step="0.001" />
-            <span id="micGainValue" class="mic-adj-readout">1.0×</span>
-            <span id="micGainAutoBadge" class="mic-gain-auto-badge" style="display:none;" title="Automatic Gain Control reduced the gain to prevent overload">·auto</span>
-          </div>
-        </div>
-
-        <div class="option-field" id="optNoiseReduction">
-          <div class="opt-label-row">
-            <label class="opt-label" for="volThresh">Noise Reduction</label>
-            <button class="info-btn" type="button" data-info-key="bgNoiseReduction" aria-label="Learn about Background Noise Reduction">i</button>
-          </div>
-          <div class="mic-adj-wrap">
-            <div class="bgn-slider-col">
-              <input id="volThresh" type="range" min="0" max="5" step="1" />
-              <div class="bgn-ticks" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span><span></span>
-              </div>
-            </div>
-            <span id="bgNoiseValue" class="mic-adj-readout bg-noise-readout">None</span>
-          </div>
-        </div>
-
-        <div class="option-field" id="optAccidentals">
-          <div class="opt-label-row">
-            <label class="opt-label" for="accidentalModeSharps">Accidentals</label>
-            <button class="info-btn" type="button" data-info-key="accidentals" aria-label="Learn about Accidentals">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Accidentals">
-              <div class="theme-mode-item">
-                <input id="accidentalModeSharps" class="theme-mode-radio" type="radio" name="accidentalMode" value="sharps" />
-                <label class="theme-mode-label" for="accidentalModeSharps"><span style="font-size:1.125em;font-weight:700;">#</span> (sharps)</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="accidentalModeFlats" class="theme-mode-radio" type="radio" name="accidentalMode" value="flats" />
-                <label class="theme-mode-label" for="accidentalModeFlats"><span style="font-size:1.125em;font-weight:700;">♭</span> (flats)</label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="option-field" id="optRowsStart">
-          <div class="opt-label-row">
-            <label class="opt-label" for="rowStartSelect">Rows start with note</label>
-            <button class="info-btn" type="button" data-info-key="rowStart" aria-label="Learn about row start">i</button>
-          </div>
-          <div class="opt-control">
-            <select id="rowStartSelect"></select>
-          </div>
-        </div>
-
-        <div class="option-field" id="optStretchTuning">
-          <div class="opt-label-row">
-            <label class="opt-label" for="stretchSelect">Stretch Tuning</label>
-            <button class="info-btn" type="button" data-info-key="stretch" aria-label="Learn about Stretch Tuning">i</button>
-          </div>
-          <div class="opt-control">
-            <select id="stretchSelect">
-              <option value="none">None</option>
-              <option value="minimal" selected>Minimal (¼ Railsback above A4)</option>
-              <option value="medium">Medium (½ Railsback above A4)</option>
-              <option value="full">Full (Railsback)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="option-field" id="optShowTemperamentBar">
-          <div class="opt-label-row">
-            <label class="opt-label" for="showTemperamentBarOn">Show Temperament Bar</label>
-            <button class="info-btn" type="button" data-info-key="showTemperamentBar" aria-label="Learn about Show Temperament Bar">i</button>
-          </div>
-          <div class="opt-control temperament-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Show Temperament Bar">
-              <div class="theme-mode-item">
-                <input id="showTemperamentBarOn" class="theme-mode-radio" type="radio" name="showTemperamentBarMode" value="on" />
-                <label class="theme-mode-label" for="showTemperamentBarOn">On</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="showTemperamentBarOff" class="theme-mode-radio" type="radio" name="showTemperamentBarMode" value="off" />
-                <label class="theme-mode-label" for="showTemperamentBarOff">Off</label>
-              </div>
-            </div>
-            <!-- The one always-available way into Customize Temperaments; the
-                 banner gear only exists while the bar is showing. -->
-            <button id="temperamentCustomBtn" class="temperament-custom-btn" type="button"
-                    aria-pressed="false" aria-haspopup="dialog" title="Customize Temperaments">Customize&hellip;</button>
-          </div>
-          <p id="showTemperamentBarSessionNote" class="opt-session-note" hidden>
-            Hidden for this session &mdash; it comes back on reload. Select Off to keep it hidden.
-          </p>
-        </div>
-        <div class="option-field" id="optNeedleDirection">
-          <div class="opt-label-row">
-            <label class="opt-label" for="needleDirVertical">Needle Direction</label>
-            <button class="info-btn" type="button" data-info-key="needleDirection" aria-label="Learn about Needle Direction">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Needle Direction">
-              <div class="theme-mode-item">
-                <input id="needleDirHorizontal" class="theme-mode-radio" type="radio" name="needleDirectionMode" value="horizontal" />
-                <label class="theme-mode-label" for="needleDirHorizontal">Horizontal</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="needleDirVertical" class="theme-mode-radio" type="radio" name="needleDirectionMode" value="vertical" />
-                <label class="theme-mode-label" for="needleDirVertical">Vertical</label>
-              </div>
-            </div>
-            <select id="needleDirSelect" class="select-replaced-hidden" aria-hidden="true">
-              <option value="horizontal">Horizontal</option>
-              <option value="vertical" selected>Vertical</option>
-            </select>
-          </div>
-        </div>
-
-
         <div class="option-field" id="optTransposition">
           <div class="opt-label-row">
             <label class="opt-label" for="transpositionSelect">Transposition</label>
@@ -4551,6 +4829,179 @@
               <option value="-9">E♭ (−9) Alto Sax, Baritone Sax, Eb Clarinet</option>
               <option value="-10">D (−10)</option>
               <option value="-11">D♭ (−11)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="option-field" id="optStretchTuning">
+          <div class="opt-label-row">
+            <label class="opt-label" for="stretchSelect">Stretch Tuning</label>
+            <button class="info-btn" type="button" data-info-key="stretch" aria-label="Learn about Stretch Tuning">i</button>
+          </div>
+          <div class="opt-control">
+            <select id="stretchSelect">
+              <option value="none">None</option>
+              <option value="minimal" selected>Minimal (¼ Railsback above A4)</option>
+              <option value="medium">Medium (½ Railsback above A4)</option>
+              <option value="full">Full (Railsback)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="option-field" id="optTemperament">
+          <div class="opt-label-row">
+            <label class="opt-label" for="optionsTemperamentSelect">Temperament</label>
+            <button class="info-btn" type="button" data-info-key="temperament" aria-label="Learn about Temperament">i</button>
+          </div>
+          <div class="opt-control temperament-control">
+            <!-- Filled by rebuildTemperamentSelectOptions, the same list as the bar's. -->
+            <select id="optionsTemperamentSelect"></select>
+            <!-- The one always-available way into Customize Temperaments; the
+                 banner gear only exists while the bar is showing. -->
+            <button id="temperamentCustomBtn" class="temperament-custom-btn" type="button"
+                    aria-pressed="false" aria-haspopup="dialog" title="Customize Temperaments">Customize&hellip;</button>
+          </div>
+        </div>
+
+        <div class="option-field" id="optShowTemperamentBar">
+          <div class="opt-label-row">
+            <label class="opt-label" for="showTemperamentBarOn">Temperament Bar</label>
+            <button class="info-btn" type="button" data-info-key="showTemperamentBar" aria-label="Learn about Temperament Bar">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Temperament Bar">
+              <div class="theme-mode-item">
+                <input id="showTemperamentBarOn" class="theme-mode-radio" type="radio" name="showTemperamentBarMode" value="on" />
+                <label class="theme-mode-label" for="showTemperamentBarOn">Show</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="showTemperamentBarOff" class="theme-mode-radio" type="radio" name="showTemperamentBarMode" value="off" />
+                <label class="theme-mode-label" for="showTemperamentBarOff">Hide</label>
+              </div>
+            </div>
+          </div>
+          <p id="showTemperamentBarSessionNote" class="opt-session-note" hidden>
+            Hidden for this session &mdash; it comes back on reload. Select Hide to keep it hidden.
+          </p>
+        </div>
+        </div>
+      </section>
+
+      <section class="options-section" id="optSectionNames" aria-labelledby="optSectionNamesTitle">
+        <h3 class="options-section-title" id="optSectionNamesTitle">Note Names</h3>
+        <div class="options-grid">
+        <div class="option-field" id="optRowsStart">
+          <div class="opt-label-row">
+            <label class="opt-label" for="rowStartSelect">Rows Start With</label>
+            <button class="info-btn" type="button" data-info-key="rowStart" aria-label="Learn about row start">i</button>
+          </div>
+          <div class="opt-control">
+            <select id="rowStartSelect"></select>
+          </div>
+        </div>
+
+        <div class="option-field" id="optAccidentals">
+          <div class="opt-label-row">
+            <label class="opt-label" for="accidentalModeSharps">Accidentals</label>
+            <button class="info-btn" type="button" data-info-key="accidentals" aria-label="Learn about Accidentals">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Accidentals">
+              <div class="theme-mode-item">
+                <input id="accidentalModeSharps" class="theme-mode-radio" type="radio" name="accidentalMode" value="sharps" />
+                <label class="theme-mode-label" for="accidentalModeSharps"><span style="font-size:1.125em;font-weight:700;">#</span> (Sharps)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="accidentalModeFlats" class="theme-mode-radio" type="radio" name="accidentalMode" value="flats" />
+                <label class="theme-mode-label" for="accidentalModeFlats"><span style="font-size:1.125em;font-weight:700;">♭</span> (Flats)</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="option-field" id="optNoteNames">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamingSelect">Note Names</label>
+            <button class="info-btn" type="button" data-info-key="noteNames" aria-label="Learn about Note Names">i</button>
+            <span id="noteNamesNewBadge" class="new-badge"><span aria-hidden="true">✦</span> New!</span>
+          </div>
+          <div class="opt-control temperament-control">
+            <select id="noteNamingSelect"></select>
+            <button id="noteNamesCustomBtn" class="temperament-custom-btn" type="button"
+                    aria-pressed="false" aria-haspopup="dialog" title="Customize Note Names">Customize&hellip;</button>
+          </div>
+        </div>
+
+        <div class="option-field" id="optOctaveNumbers">
+          <div class="opt-label-row">
+            <label class="opt-label" for="octaveNumberingStandard">Octave Numbers</label>
+            <button class="info-btn" type="button" data-info-key="octaveNumbers" aria-label="Learn about Octave Numbers">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap" role="radiogroup" aria-label="Octave Numbers">
+              <div class="theme-mode-item">
+                <input id="octaveNumberingStandard" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="standard" />
+                <label class="theme-mode-label" for="octaveNumberingStandard">Standard (C4)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="octaveNumberingFrench" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="french" />
+                <label class="theme-mode-label" for="octaveNumberingFrench">French (Do3)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="octaveNumberingOff" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="off" />
+                <label class="theme-mode-label" for="octaveNumberingOff">Off</label>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <section class="options-section" id="optSectionDisplay" aria-labelledby="optSectionDisplayTitle">
+        <h3 class="options-section-title" id="optSectionDisplayTitle">Display</h3>
+        <div class="options-grid">
+        <div class="option-field" id="optNoteViewStyle">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteViewStyleBalloons">Note View Style</label>
+            <button class="info-btn" type="button" data-info-key="noteViewStyle" aria-label="Learn about Note View Style">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Note View Style">
+              <div class="theme-mode-item">
+                <input id="noteViewStyleBalloons" class="theme-mode-radio" type="radio" name="noteViewStyleMode" value="balloons" />
+                <label class="theme-mode-label" for="noteViewStyleBalloons" title="Shows average intonation with one color per note">Balloons</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="noteViewStyleRibbons" class="theme-mode-radio" type="radio" name="noteViewStyleMode" value="ribbons" />
+                <label class="theme-mode-label" for="noteViewStyleRibbons" title="Shows intonation changes over time with colored bands">Ribbons</label>
+              </div>
+            </div>
+            <select id="noteViewStyleSelect" class="select-replaced-hidden" aria-hidden="true">
+              <option value="balloons" title="Shows average intonation with single color">Balloons (average color)</option>
+              <option value="ribbons" title="Shows intonation changes over time with colored bands">Ribbons (intonation over time)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="option-field" id="optNeedleDirection">
+          <div class="opt-label-row">
+            <label class="opt-label" for="needleDirVertical">Needle Direction</label>
+            <button class="info-btn" type="button" data-info-key="needleDirection" aria-label="Learn about Needle Direction">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Needle Direction">
+              <div class="theme-mode-item">
+                <input id="needleDirHorizontal" class="theme-mode-radio" type="radio" name="needleDirectionMode" value="horizontal" />
+                <label class="theme-mode-label" for="needleDirHorizontal">Horizontal</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="needleDirVertical" class="theme-mode-radio" type="radio" name="needleDirectionMode" value="vertical" />
+                <label class="theme-mode-label" for="needleDirVertical">Vertical</label>
+              </div>
+            </div>
+            <select id="needleDirSelect" class="select-replaced-hidden" aria-hidden="true">
+              <option value="horizontal">Horizontal</option>
+              <option value="vertical" selected>Vertical</option>
             </select>
           </div>
         </div>
@@ -4588,10 +5039,73 @@
             </select>
           </div>
         </div>
+        </div>
+      </section>
+
+      <section class="options-section" id="optSectionMic" aria-labelledby="optSectionMicTitle">
+        <h3 class="options-section-title" id="optSectionMicTitle">Microphone</h3>
+        <div class="options-grid">
+        <div class="option-field" id="optAgc">
+          <div class="opt-label-row">
+            <label class="opt-label" for="agcOn">Automatic Gain Control</label>
+            <button class="info-btn" type="button" data-info-key="agc" aria-label="Learn about Automatic Gain Control">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Automatic Gain Control">
+              <div class="theme-mode-item">
+                <input id="agcOn" class="theme-mode-radio" type="radio" name="agcEnabled" value="on" />
+                <label class="theme-mode-label" for="agcOn">On</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="agcOff" class="theme-mode-radio" type="radio" name="agcEnabled" value="off" />
+                <label class="theme-mode-label" for="agcOff">Off</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="option-field" id="optMicGain">
+          <div class="opt-label-row">
+            <label class="opt-label" for="micGain">Mic Gain</label>
+            <button class="info-btn" type="button" data-info-key="micGain" aria-label="Learn about Mic Gain">i</button>
+          </div>
+          <div class="mic-adj-wrap">
+            <input id="micGain" type="range" min="0" max="1" step="0.001" />
+            <span id="micGainValue" class="mic-adj-readout">1.0×</span>
+            <span id="micGainAutoBadge" class="mic-gain-auto-badge" style="display:none;" title="Automatic Gain Control reduced the gain to prevent overload">·auto</span>
+          </div>
+          <!-- Live input level. The white tick is the Noise Reduction cutoff. -->
+          <div class="mic-level-row">
+            <div id="optLevelsMonitor" class="rms-gauge" aria-hidden="true">
+              <div class="rms-gauge-track">
+                <div id="rmsGaugeFill" class="rms-gauge-fill gray"></div>
+                <div id="rmsGaugeThreshold" class="rms-gauge-threshold"></div>
+              </div>
+            </div>
+            <span class="mic-level-caption">Level</span>
+            <button class="info-btn" type="button" data-info-key="micLevel" aria-label="Learn about the microphone level meter">i</button>
+          </div>
+        </div>
+
+        <div class="option-field" id="optNoiseReduction">
+          <div class="opt-label-row">
+            <label class="opt-label" for="volThresh">Noise Reduction</label>
+            <button class="info-btn" type="button" data-info-key="bgNoiseReduction" aria-label="Learn about Background Noise Reduction">i</button>
+          </div>
+          <div class="mic-adj-wrap">
+            <div class="bgn-slider-col">
+              <input id="volThresh" type="range" min="0" max="5" step="1" />
+              <div class="bgn-ticks" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+            </div>
+            <span id="bgNoiseValue" class="mic-adj-readout bg-noise-readout">None</span>
+          </div>
+        </div>
 
         <div class="option-field" id="optOnsetFilter">
           <div class="opt-label-row">
-            <label class="opt-label" for="attackSpeedSlider">Onset Filter (Pitch Stabilization)</label>
+            <label class="opt-label" for="attackSpeedSlider">Onset Filter</label>
             <button class="info-btn" type="button" data-info-key="attackSpeed" aria-label="Learn about Onset Filter (Pitch Stabilization)">i</button>
           </div>
           <div class="opt-control opt-control-slider">
@@ -4603,14 +5117,15 @@
             </div>
           </div>
         </div>
-
+        </div>
+      </section>
       </div>
     </div>
       <div class="options-overlay-footer">
         <div class="overlay-button-stack">
-          <button id="keyboardShortcutsBtn" class="status-btn" type="button" data-info-key="keyboardShortcuts">Keyboard</button>
-          <button id="statusToggleBtn" class="status-btn" type="button">Status</button>
-          <button id="noteStatsToggleBtn" class="status-btn" type="button">Note Stats</button>
+          <button id="keyboardShortcutsBtn" class="status-btn overlay-footer-btn" type="button" data-info-key="keyboardShortcuts">Keyboard</button>
+          <button id="statusToggleBtn" class="status-btn overlay-footer-btn" type="button">Status</button>
+          <button id="noteStatsToggleBtn" class="status-btn overlay-footer-btn" type="button">Note Stats</button>
         </div>
       </div>
     </div>
@@ -4618,7 +5133,7 @@
 </div>
 
 <div id="optionInfoOverlay" class="option-info-overlay" aria-hidden="true">
-  <div class="option-info-card" role="dialog" aria-modal="true" aria-labelledby="optionInfoTitle">
+  <div class="option-info-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="optionInfoTitle">
     <div class="option-info-header">
       <div class="option-info-title" id="optionInfoTitle"></div>
       <button id="optionInfoCloseBtn" class="options-close-btn info-close-btn" type="button" aria-label="Close option info">Close ✕</button>
@@ -4631,7 +5146,7 @@
 </div>
 
 <div id="statusOverlay" class="status-overlay" aria-hidden="true">
-  <div class="status-overlay-card" role="dialog" aria-modal="true" aria-labelledby="statusOverlayTitle">
+  <div class="status-overlay-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="statusOverlayTitle">
     <div class="status-overlay-header">
       <div class="status-overlay-title">
         <span id="statusOverlayTitle">Status</span>
@@ -4750,13 +5265,13 @@
     <div class="status-footer">
       <span class="status-footer-brand">Tonemap.Live</span>
       <span class="status-footer-state">Status OK</span>
-      <button id="whatsNewReopenBtn" class="status-btn" type="button" style="font-size:0.7rem;padding:0.2rem 0.6rem;">What's New</button>
+      <button id="whatsNewReopenBtn" class="status-btn overlay-footer-btn" type="button">What's New</button>
     </div>
   </div>
 </div>
 
 <div id="noteStatsOverlay" class="status-overlay" aria-hidden="true">
-  <div class="status-overlay-card" role="dialog" aria-modal="true" aria-labelledby="noteStatsOverlayTitle">
+  <div class="status-overlay-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="noteStatsOverlayTitle">
     <div class="status-overlay-header">
       <div class="status-overlay-title">
         <span id="noteStatsOverlayTitle">Note Stats</span>
@@ -4781,7 +5296,7 @@
 </div>
 
 <div id="whatsNewOverlay" class="status-overlay" aria-hidden="true">
-  <div class="status-overlay-card" role="dialog" aria-modal="true" aria-labelledby="whatsNewOverlayTitle">
+  <div class="status-overlay-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="whatsNewOverlayTitle">
     <div class="status-overlay-header">
       <div class="status-overlay-title">
         <span id="whatsNewOverlayTitle">What's New</span>
@@ -4794,23 +5309,24 @@
 </div>
 
 <div id="paletteOverlay" class="options-overlay" aria-hidden="true">
-  <div class="options-overlay-card palette-card" role="dialog" aria-modal="true" aria-labelledby="paletteOverlayTitle">
+  <div class="options-overlay-card palette-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="paletteOverlayTitle">
     <div class="options-overlay-header">
       <div class="options-overlay-title" id="paletteOverlayTitle">Colors</div>
       <div class="options-header-actions">
         <button id="paletteToOptionsBtn" class="status-btn overlay-nav-btn overlay-action-btn overlay-action-pill" type="button">Options</button>
         <button id="paletteResetBtn" class="reset-btn-secondary overlay-action-btn" type="button">Reset</button>
-        <button id="paletteCloseBtn" class="options-close-btn options-apply-btn overlay-action-btn" type="button" aria-label="Apply and close color picker overlay">Apply ✕</button>
+        <button id="paletteCloseBtn" class="options-close-btn options-apply-btn overlay-action-btn" type="button">Apply</button>
+        <!-- After Apply in the source: the row runs right to left, so Cancel sits just left of Apply. -->
+        <button id="paletteCancelBtn" class="overlay-action-btn" type="button">Cancel</button>
       </div>
     </div>
     <div class="options-overlay-body">
       <div class="palette-grid">
-        <div class="option-field palette-theme-panel">
-          <div class="opt-label-row">
-            <label class="opt-label" for="themeModeSystem">UI Theme</label>
-          </div>
+        <section class="ov-group" aria-labelledby="paletteThemeTitle">
+        <h3 class="ov-group-title" id="paletteThemeTitle">Interface Theme</h3>
+        <div class="option-field palette-theme-panel ov-group-box">
           <div class="opt-control">
-            <div class="theme-mode-wrap" role="radiogroup" aria-label="UI theme mode">
+            <div class="theme-mode-wrap" role="radiogroup" aria-labelledby="paletteThemeTitle">
               <div class="theme-mode-item">
                 <input id="themeModeLight" class="theme-mode-radio" type="radio" name="themeMode" value="light" />
                 <label class="theme-mode-label" for="themeModeLight">Light</label>
@@ -4827,10 +5343,10 @@
           </div>
           <p class="palette-theme-hint">Changes the app interface theme. Intonation colors are controlled separately.</p>
         </div>
-        <div class="option-field palette-chooser-panel">
-          <div class="opt-label-row">
-            <label class="opt-label">Intonation Color Chooser</label>
-          </div>
+        </section>
+        <section class="ov-group" aria-labelledby="paletteColorsTitle">
+        <h3 class="ov-group-title" id="paletteColorsTitle">Intonation Colors</h3>
+        <div class="option-field palette-chooser-panel ov-group-box">
           <div class="palette-layout">
           <div class="palette-preview" id="palettePreview">
           <div class="palette-gradient" id="paletteGradientBox">
@@ -4856,6 +5372,7 @@
         </div>
           </div>
         </div>
+        </section>
       </div>
       <input id="paletteSharpInput" class="palette-color-input" type="color" aria-label="Pick sharp color">
       <input id="paletteCenterInput" class="palette-color-input" type="color" aria-label="Pick center color">
@@ -4865,7 +5382,7 @@
 </div>
 
 <div id="temperamentEditor" class="pro-modal-overlay" aria-hidden="true">
-  <div class="pro-modal-card temp-editor-card" role="dialog" aria-modal="true" aria-labelledby="tempEditorTitle">
+  <div class="pro-modal-card temp-editor-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="tempEditorTitle">
     <div class="pro-modal-header">
       <span id="tempEditorTitle">Customize Temperaments</span>
       <div class="temp-editor-actions">
@@ -4876,7 +5393,7 @@
     <div class="pro-modal-body scroll-fade-y">
       <!-- Same field anatomy as the Options overlay (.option-field: label row with
            its (i) on the right, full-width control below), two per row. -->
-      <div class="temp-editor-load">
+      <div class="temp-editor-load ov-group-box">
         <div class="option-field">
           <div class="opt-label-row">
             <label class="opt-label" for="tempEditorLoadSelect">Temperament</label>
@@ -4936,7 +5453,7 @@
         before stretch; every other note follows the temperament offsets.
       </p>
       <dl class="temp-editor-hz" id="tempEditorHz" aria-live="polite"></dl>
-      <div id="tempEditorRows" class="temp-editor-rows"></div>
+      <div id="tempEditorRows" class="temp-editor-rows ov-group-box"></div>
       <p id="tempEditorHint" class="temp-editor-hint" role="status" aria-live="polite"></p>
     </div>
 
@@ -4961,6 +5478,65 @@
         Start Free Trial →
       </a>
       <div class="pro-modal-or">Already purchased? <a href="/activate">Activate your license →</a></div>
+    </div>
+  </div>
+</div>
+
+<!-- Customize Note Names: same card anatomy as Customize Temperaments. Nothing
+     here takes effect until Apply; Cancel, Escape and the backdrop discard. -->
+<div id="noteNamesEditor" class="pro-modal-overlay" aria-hidden="true">
+  <div class="pro-modal-card temp-editor-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="noteNamesEditorTitle">
+    <div class="pro-modal-header">
+      <span id="noteNamesEditorTitle">Customize Note Names</span>
+      <div class="temp-editor-actions">
+        <button id="noteNamesEditorCancel" class="overlay-action-btn" type="button">Cancel</button>
+        <button id="noteNamesEditorApply" class="overlay-action-btn options-apply-btn" type="button">Apply</button>
+      </div>
+    </div>
+    <div class="pro-modal-body scroll-fade-y">
+      <div class="temp-editor-load ov-group-box">
+        <div class="option-field">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamesStartSelect">Start From</label>
+          </div>
+          <div class="opt-control"><select id="noteNamesStartSelect"></select></div>
+        </div>
+        <div class="option-field">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamesDirLtr">Text Direction</label>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Text Direction">
+              <div class="theme-mode-item">
+                <input id="noteNamesDirLtr" class="theme-mode-radio" type="radio" name="noteNamesDirection" value="ltr" />
+                <label class="theme-mode-label" for="noteNamesDirLtr">Left to right <span aria-hidden="true">→</span></label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="noteNamesDirRtl" class="theme-mode-radio" type="radio" name="noteNamesDirection" value="rtl" />
+                <label class="theme-mode-label" for="noteNamesDirRtl" title="Right to left (Hebrew)"><span aria-hidden="true">←</span> Right to left</label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="temp-editor-note">
+        Renaming a natural (C D E F G A B) renames the sharps and flats built from it,
+        unless you have edited that box yourself. Up to 5 characters per box; an empty
+        box shows the English name.
+      </p>
+      <!-- 12 rows (C to B), built once by buildNoteNamesEditorRows(). -->
+      <div id="noteNamesEditorRows" class="note-names-rows ov-group-box">
+        <span class="note-names-col-head" aria-hidden="true"></span>
+        <span class="note-names-col-head">Sharp spelling</span>
+        <span class="note-names-col-head">Flat spelling</span>
+      </div>
+      <div class="note-names-preview-row ov-group-box">
+        <span class="note-names-preview-label">Preview</span>
+        <div id="noteNamesPreview" class="note-names-preview" aria-live="polite"></div>
+      </div>
+      <div class="note-names-footer">
+        <button id="noteNamesDeleteBtn" class="overlay-action-btn note-names-delete-btn" type="button">Delete custom names</button>
+      </div>
     </div>
   </div>
 </div>
@@ -5055,6 +5631,7 @@
   const temperamentBanner = document.getElementById("temperamentBanner");
   const temperamentBannerPill = temperamentBanner?.querySelector(".temperament-banner-pill") || null;
   const bannerTemperamentSelect = document.getElementById("bannerTemperamentSelect");
+  const optionsTemperamentSelect = document.getElementById("optionsTemperamentSelect");
   const bannerPitchCenterSelect = document.getElementById("bannerPitchCenterSelect");
   const bannerPitchCenterLabel = document.getElementById("bannerPitchCenterLabel");
   const bannerCustomGearBtn = document.getElementById("bannerCustomGearBtn");
@@ -5135,6 +5712,7 @@
   const edgeKey        = document.getElementById("edgeKey");
   const paletteOverlay = document.getElementById("paletteOverlay");
   const paletteCloseBtn = document.getElementById("paletteCloseBtn");
+  const paletteCancelBtn = document.getElementById("paletteCancelBtn");
   const paletteResetBtn = document.getElementById("paletteResetBtn");
   const paletteSharpBtn = document.getElementById("paletteSharpBtn");
   const paletteCenterBtn = document.getElementById("paletteCenterBtn");
@@ -5153,6 +5731,18 @@
   const sensitivityModeInputs = Array.from(document.querySelectorAll('input[name="sensitivityMode"]'));
   const noteViewStyleModeInputs = Array.from(document.querySelectorAll('input[name="noteViewStyleMode"]'));
   const accidentalModeInputs = Array.from(document.querySelectorAll('input[name="accidentalMode"]'));
+  const noteNamingSelect = document.getElementById("noteNamingSelect");
+  const noteNamesCustomBtn = document.getElementById("noteNamesCustomBtn");
+  const noteNamesNewBadge = document.getElementById("noteNamesNewBadge");
+  const noteNamesEditor = document.getElementById("noteNamesEditor");
+  const noteNamesEditorApply = document.getElementById("noteNamesEditorApply");
+  const noteNamesEditorCancel = document.getElementById("noteNamesEditorCancel");
+  const noteNamesStartSelect = document.getElementById("noteNamesStartSelect");
+  const noteNamesDirectionInputs = Array.from(document.querySelectorAll('input[name="noteNamesDirection"]'));
+  const noteNamesEditorRows = document.getElementById("noteNamesEditorRows");
+  const noteNamesPreview = document.getElementById("noteNamesPreview");
+  const noteNamesDeleteBtn = document.getElementById("noteNamesDeleteBtn");
+  const octaveNumberingInputs = Array.from(document.querySelectorAll('input[name="octaveNumberingMode"]'));
   const needleDirectionModeInputs = Array.from(document.querySelectorAll('input[name="needleDirectionMode"]'));
   const optionsPaletteBtn = document.getElementById("optionsPaletteBtn");
   const paletteToOptionsBtn = document.getElementById("paletteToOptionsBtn");
@@ -5698,12 +6288,41 @@
    * WHAT'S NEW OVERLAY
    *************/
   const WHATS_NEW_SEEN_KEY = "tonemap_whatsNewSeen";
+  // Set the first time Note Names is used; hides its "New" badge in Options.
+  const NOTE_NAMES_NEW_SEEN_KEY = "tonemap_noteNamesNewSeen";
 
   // Add one object per release. Keep only the latest 1-2 releases here;
   // full history lives in GitHub Releases.
   const WHATS_NEW_RELEASES = [
     {
       version: APP_VERSION,
+      sections: [
+        {
+          title: "New Features",
+          items: [
+            "Note Names: show notes as Do Re Mi (fixed Do), German (H/B), Cyrillic, Hebrew, Japanese ドレミ or Korean 도레미, or type your own with Customize Note Names. Find it in Options → Note Names.",
+            "Octave numbers: Standard (C4), French (Do3, where 440 Hz is La3), or Off."
+          ]
+        },
+        {
+          title: "Interface",
+          items: [
+            "Options is now grouped into Tuning, Note Names, Display and Microphone. Temperament (with Customize\u2026) is now in Tuning, and the level meter sits under Mic Gain.",
+            "A calmer look for Options, Colors and the Customize dialogs, in both light and dark themes.",
+            "Temperament Bar is now a Show / Hide choice, and Colors has a Cancel button."
+          ]
+        },
+        {
+          title: "Bug Fixes",
+          items: [
+            "Hiding the temperament bar with \u00d7 under Equal temperament now keeps it hidden after a reload."
+          ]
+        }
+      ],
+      note: "Thanks for the feedback and feature requests! If you spot anything else, please reach out at support@tonemap.live."
+    },
+    {
+      version: "2.2",
       sections: [
         {
           title: "New Features",
@@ -5938,7 +6557,7 @@
     hRow.appendChild(octTh);
     for (let i = 0; i < numCols; i++) {
       const th = document.createElement("th");
-      th.textContent = colNames[i];
+      th.textContent = noteText(colNames[i]);
       if (i === bestColIdx) th.classList.add("ns-col-best");
       hRow.appendChild(th);
     }
@@ -5951,7 +6570,7 @@
       const tr = document.createElement("tr");
       const rowTh = document.createElement("th");
       rowTh.className = "ns-row-label";
-      rowTh.textContent = `Oct ${octave}`;
+      rowTh.textContent = `Oct ${formatOctaveNumber(octave, currentSettings.octaveNumbering, { always: true })}`;
       tr.appendChild(rowTh);
       for (let i = 0; i < numCols; i++) {
         const count = noteStats[rowStart + i] || 0;
@@ -6645,6 +7264,207 @@
     flats: buildNoteLookup([NOTE_NAMES_FLAT_ASCII, NOTE_NAMES_FLAT_DISPLAY])
   };
 
+  // Note Names: display spellings. Internals (lookups, select values) stay English.
+  const NOTE_NAMING_PRESETS = Object.freeze({
+    english: Object.freeze({ label: "English", sharps: Object.freeze([...NOTE_NAMES_SHARP]),
+      flats: Object.freeze([...NOTE_NAMES_FLAT_DISPLAY]), rtl: false }),
+    solfege: Object.freeze({ label: "Do Re Mi (fixed Do)",
+      sharps: ["Do","Do♯","Re","Re♯","Mi","Fa","Fa♯","Sol","Sol♯","La","La♯","Si"],
+      flats: ["Do","Re♭","Re","Mi♭","Mi","Fa","Sol♭","Sol","La♭","La","Si♭","Si"], rtl: false }),
+    german: Object.freeze({ label: "German (H/B)",
+      sharps: ["C","Cis","D","Dis","E","F","Fis","G","Gis","A","Ais","H"],
+      flats: ["C","Des","D","Es","E","F","Ges","G","As","A","B","H"], rtl: false }),
+    cyrillic: Object.freeze({ label: "Cyrillic",
+      sharps: ["До","До♯","Ре","Ре♯","Ми","Фа","Фа♯","Соль","Соль♯","Ля","Ля♯","Си"],
+      flats: ["До","Ре♭","Ре","Ми♭","Ми","Фа","Соль♭","Соль","Ля♭","Ля","Си♭","Си"], rtl: false }),
+    hebrew: Object.freeze({ label: "Hebrew",
+      sharps: ["דו","דו♯","רה","רה♯","מי","פה","פה♯","סול","סול♯","לה","לה♯","סי"],
+      flats: ["דו","רה♭","רה","מי♭","מי","פה","סול♭","סול","לה♭","לה","סי♭","סי"], rtl: true }),
+    japanese: Object.freeze({ label: "Japanese ドレミ",
+      sharps: ["ド","ド♯","レ","レ♯","ミ","ファ","ファ♯","ソ","ソ♯","ラ","ラ♯","シ"],
+      flats: ["ド","レ♭","レ","ミ♭","ミ","ファ","ソ♭","ソ","ラ♭","ラ","シ♭","シ"], rtl: false }),
+    korean: Object.freeze({ label: "Korean 도레미",
+      sharps: ["도","도♯","레","레♯","미","파","파♯","솔","솔♯","라","라♯","시"],
+      flats: ["도","레♭","레","미♭","미","파","솔♭","솔","라♭","라","시♭","시"], rtl: false })
+  });
+  for (const preset of Object.values(NOTE_NAMING_PRESETS)) {
+    Object.freeze(preset.sharps);
+    Object.freeze(preset.flats);
+  }
+  const NOTE_NAMING_CUSTOM_ID = "custom";
+  const NOTE_NAME_MAX_LENGTH = 5;
+  const OCTAVE_NUMBERING_MODES = ["standard", "french", "off"];
+  const NATURAL_PCS = [0, 2, 4, 5, 7, 9, 11];
+
+  // Up to NOTE_NAME_MAX_LENGTH characters. A longer name that ends in ♯/♭ keeps
+  // the accidental and gives up letters of the name instead (Сольф♯ → Соль♯),
+  // so a sharp or flat is never saved as its natural.
+  function fitNoteNameLength(name) {
+    const text = String(name).trim();
+    if (text.length <= NOTE_NAME_MAX_LENGTH) return text;
+    const last = text.charAt(text.length - 1);
+    if (last === "♯" || last === "♭") {
+      return text.slice(0, NOTE_NAME_MAX_LENGTH - 1).trimEnd() + last;
+    }
+    return text.slice(0, NOTE_NAME_MAX_LENGTH);
+  }
+
+  function normalizeCustomNoteNames(value) {
+    if (!value || typeof value !== "object") return null;
+    if (!Array.isArray(value.sharps) || !Array.isArray(value.flats)) return null;
+    if (value.sharps.length !== 12 || value.flats.length !== 12) return null;
+    const clean = (item) => (typeof item === "string" ? fitNoteNameLength(item) : "");
+    const sharps = value.sharps.map(clean);
+    const flats = value.flats.map(clean);
+    NATURAL_PCS.forEach((pc) => { flats[pc] = sharps[pc]; });
+    return { sharps, flats, rtl: !!value.rtl };
+  }
+
+  function getNoteNamingTable(naming, customNames) {
+    if (naming === NOTE_NAMING_CUSTOM_ID) {
+      const custom = normalizeCustomNoteNames(customNames);
+      if (custom) {
+        const english = NOTE_NAMING_PRESETS.english;
+        return {
+          sharps: custom.sharps.map((name, i) => name || english.sharps[i]),
+          flats: custom.flats.map((name, i) => name || english.flats[i]),
+          rtl: custom.rtl
+        };
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(NOTE_NAMING_PRESETS, naming)) {
+      return NOTE_NAMING_PRESETS[naming];
+    }
+    return NOTE_NAMING_PRESETS.english;
+  }
+
+  function normalizeNoteNamingSettings(settings) {
+    const source = settings || {};
+    const customNoteNames = normalizeCustomNoteNames(source.customNoteNames);
+    let noteNaming = source.noteNaming;
+    const isPreset = typeof noteNaming === "string" &&
+      Object.prototype.hasOwnProperty.call(NOTE_NAMING_PRESETS, noteNaming);
+    if (!isPreset && !(noteNaming === NOTE_NAMING_CUSTOM_ID && customNoteNames)) {
+      noteNaming = "english";
+    }
+    const octaveNumbering = OCTAVE_NUMBERING_MODES.includes(source.octaveNumbering)
+      ? source.octaveNumbering : "standard";
+    return { noteNaming, customNoteNames, octaveNumbering };
+  }
+
+  function formatOctaveNumber(octave, numbering, { always = false } = {}) {
+    if (numbering === "off" && !always) return "";
+    return String(numbering === "french" ? octave - 1 : octave);
+  }
+
+  function splitNoteName(name) {
+    const text = String(name);
+    if (text.length > 1) {
+      const last = text.charAt(text.length - 1);
+      if (last === "♯" || last === "♭" || last === "#") {
+        return { base: text.slice(0, -1), accidental: last };
+      }
+    }
+    return { base: text, accidental: "" };
+  }
+
+  function isolateRtl(text, rtl) {
+    return rtl ? "\u2067" + text + "\u2069" : text;
+  }
+
+  // stacked: the layout for a label too wide for its cell even at the smallest
+  // size. The name gets its own box (so it can end in "…") and a trailing ♯/♭
+  // goes on a second line below it.
+  function noteLabelHtml(name, octaveText, rtl, { stacked = false } = {}) {
+    const escape = (text) => String(text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;")
+      .replace(/♭/g, '<span class="flat-sym">♭</span>');
+    let html;
+    if (stacked) {
+      const { base, accidental } = splitNoteName(name);
+      const inner = '<span class="note-base">' + escape(base) + "</span>" +
+        (accidental ? '<span class="note-acc">' + escape(accidental) + "</span>" : "");
+      html = rtl
+        ? '<bdi dir="rtl" class="note-stack">' + inner + "</bdi>"
+        : '<span class="note-stack">' + inner + "</span>";
+    } else {
+      html = escape(name);
+      if (rtl) html = '<bdi dir="rtl">' + html + "</bdi>";
+    }
+    if (octaveText !== "") html += "<sup>" + octaveText + "</sup>";
+    return html;
+  }
+
+  // Deleting the saved custom names: someone using them goes back to English;
+  // someone on a preset keeps it.
+  function namingAfterCustomDelete(naming) {
+    return naming === NOTE_NAMING_CUSTOM_ID ? "english" : naming;
+  }
+
+  // What Apply in Customize Note Names chooses. Boxes that show exactly a
+  // preset's names and direction (a preset picked in Start From and left as it
+  // is) choose that preset; anything else is Custom. Compared as displayed, so
+  // an empty box counts as its English name.
+  function noteNamingForApply(working) {
+    const shown = getNoteNamingTable(NOTE_NAMING_CUSTOM_ID, working);
+    const same = (preset) => !!preset.rtl === !!shown.rtl &&
+      preset.sharps.every((name, i) => name === shown.sharps[i]) &&
+      preset.flats.every((name, i) => name === shown.flats[i]);
+    for (const [id, preset] of Object.entries(NOTE_NAMING_PRESETS)) {
+      if (same(preset)) return id;
+    }
+    return NOTE_NAMING_CUSTOM_ID;
+  }
+
+  function renameNaturalInTable(table, naturalPc, newName, handEdited) {
+    const sharps = table.sharps.slice();
+    const flats = table.flats.slice();
+    const oldName = table.sharps[naturalPc];
+    const edited = handEdited || new Set();
+    // Only boxes built from the natural follow it: an empty box is filled from
+    // the new name, a box holding the old name has it replaced, and anything
+    // else (e.g. German B, which is not built from H) is left alone. Emptying
+    // the natural empties only the boxes built from it, so they show the
+    // English names instead of a lone ♯/♭; German B stays B.
+    // A derived box is kept to the saved length the way Apply keeps it
+    // (fitNoteNameLength: Solla → Soll♯), so the editor shows what is saved,
+    // and a box equal to the old name's derived form follows the natural
+    // (Soll♯ goes back to Sol♯ when Solla is shortened to Sol).
+    const derived = (name, accidental) => fitNoteNameLength(name + accidental);
+    const rewrite = (box, accidental) => {
+      const fromOld = !!oldName && (box === derived(oldName, accidental) || box.includes(oldName));
+      if (newName.trim() === "") return (box === "" || fromOld) ? "" : box;
+      if (box === "" || (oldName && box === derived(oldName, accidental))) return derived(newName, accidental);
+      if (oldName && box.includes(oldName)) return fitNoteNameLength(box.replace(oldName, newName));
+      return box;
+    };
+    sharps[naturalPc] = newName;
+    flats[naturalPc] = newName;
+    const sharpPc = (naturalPc + 1) % 12;
+    const flatPc = (naturalPc + 11) % 12;
+    if (!NATURAL_PCS.includes(sharpPc) && !edited.has("s" + sharpPc)) {
+      sharps[sharpPc] = rewrite(table.sharps[sharpPc], "♯");
+    }
+    if (!NATURAL_PCS.includes(flatPc) && !edited.has("f" + flatPc)) {
+      flats[flatPc] = rewrite(table.flats[flatPc], "♭");
+    }
+    return { sharps, flats, rtl: table.rtl };
+  }
+
+  // How much one label must shrink to fit its own cell or balloon: never below
+  // floor. overflow: true means it is still too wide at floor (move a trailing
+  // ♯/♭ to a second line, then cut the name with "…"). A box with no width yet
+  // (hidden, not laid out) leaves the label at today's size.
+  function fitLabelScale(textWidth, availableWidth, floor = 0.7) {
+    if (!(textWidth > 0) || !(availableWidth > 0) || textWidth <= availableWidth) {
+      return { scale: 1, overflow: false };
+    }
+    const scale = availableWidth / textWidth;
+    if (scale >= floor) return { scale, overflow: false };
+    return { scale: floor, overflow: true };
+  }
+
   const OVERLAY_QUOTES = [
     { quote: "If I don't practice one day, I know it; two days, the critics know it; three days, the public knows it.", author: "Jascha Heifetz" },
     { quote: "Success is the sum of small efforts, repeated day in and day out.", author: "Robert Collier" },
@@ -6749,6 +7569,7 @@
   ];
 
   let accidentalMode = "sharps";
+  let activeNoteNaming = NOTE_NAMING_PRESETS.english;
 
   const STORAGE_KEY = "tonemap.live.settings";
   const QUOTE_INDEX_KEY = "tonemap.live.quoteIndex";
@@ -7085,6 +7906,9 @@
     customTemperament: null,   // 12 cent offsets, tonic-relative; null until first edited
     temperamentAnchor: "a4", // "center" | "a4" -- see getTemperamentCents(); A4 by default since 2026-10-06
     accidentalMode: "sharps",
+    noteNaming: "english",
+    customNoteNames: null,
+    octaveNumbering: "standard",
     noteViewStyle: NOTE_VIEW_STYLE_DEFAULT,
     transposition: "0",
     rowStart: "0",
@@ -7202,8 +8026,27 @@
       summary: "Switches note labels between sharps and flats.",
       detail: "Match the display to your key signature."
     },
+    noteNames: {
+      title: "Note Names",
+      summary: "Chooses how notes are written: English letters, Do Re Mi, German, Cyrillic, Hebrew, Japanese, Korean, or your own names.",
+      detail: [
+        "• Only the labels change. Pitch detection and tuning are the same in every naming.",
+        "• Do Re Mi is fixed Do: Do is always C, whatever the key.",
+        "• German: B is B♭, and H is B♮.",
+        "• Customize: type your own name for each of the 12 notes, with separate sharp and flat spellings."
+      ]
+    },
+    octaveNumbers: {
+      title: "Octave Numbers",
+      summary: "Chooses how the octave number after a note is counted, or hides it.",
+      detail: [
+        "• Standard: middle C is C4 and 440 Hz is A4.",
+        "• French: middle C is Do3 and 440 Hz is La3.",
+        "• Off: notes are shown without octave numbers."
+      ]
+    },
     rowStart: {
-      title: "Rows start with note",
+      title: "Rows Start With",
       summary: "Changes the note that starts each row.",
       detail: "Align rows with open strings, valve patterns, or scale degrees to match your preferences."
     },
@@ -7219,11 +8062,12 @@
       ]
     },
     showTemperamentBar: {
-      title: "Show Temperament Bar",
+      title: "Temperament Bar",
       summary: "Shows a bar over the grid with quick Temperament and Pitch Center controls, plus a shortcut to Customize Temperaments.",
       detail: [
-        "Off by default; turns on automatically the first time you pick a temperament other than Equal, from here or from the bar itself.",
-        "The bar's own (\u00d7) hides it for the rest of this session only \u2014 it comes back next time you reload or pick a new temperament. This setting then reads Off, with a note saying so; select Off yourself to stop it reappearing altogether.",
+        "Hidden by default; it shows itself the first time you pick a temperament other than Equal, from Options or from the bar itself.",
+        "Under Equal, the bar's own (\u00d7) sets this to Hide: the bar stays hidden, even after a reload, until you pick another temperament.",
+        "Under any other temperament, the (\u00d7) hides it for this session only, so it can remind you which temperament is active \u2014 it comes back next time you reload or pick a new temperament. This setting then reads Hide, with a note saying so; select Hide yourself to stop it reappearing altogether.",
         "Once shown, the bar stays available even if you switch back to Equal, so you can flip between temperaments without reopening Options."
       ]
     },
@@ -7314,8 +8158,8 @@
       ]
     },
     micLevel: {
-      title: "Microphone Volume Level",
-      summary: "Live peak-level meter for your microphone input.",
+      title: "Microphone Level",
+      summary: "Live peak-level meter for your microphone input, under the Mic Gain slider.",
       detail: [
         "Shows the peak signal level in real time — the same value that drives Automatic Gain Control.",
         "• Green: healthy signal. Keep it here for accurate pitch tracking.",
@@ -7329,7 +8173,7 @@
       detail: [
         "• None: tuner reacts to any detected pitch.",
         "• Minimal / Low / Medium / High / Very High: progressively ignore quieter sounds (2.5% / 5% / 10% / 25% / 50% of full scale).",
-        "The white tick on the levels monitor shows where the current cutoff sits.",
+        "The white tick on the level meter (under Mic Gain) shows where the current cutoff sits.",
         "Below the cutoff the bar is gray; above it, green (normal) → yellow (hot) → red (peaking)."
       ]
     },
@@ -8000,7 +8844,269 @@
   }
 
   function getNoteNamesForMode(mode = accidentalMode) {
-    return mode === "flats" ? NOTE_NAMES_FLAT_DISPLAY : NOTE_NAMES_SHARP;
+    return mode === "flats" ? activeNoteNaming.flats : activeNoteNaming.sharps;
+  }
+
+  // Wraps a display name for textContent / <option> text. Plain names stay plain.
+  function noteText(name) {
+    return isolateRtl(name, activeNoteNaming.rtl);
+  }
+
+  function setNoteNaming(naming, customNames = currentSettings.customNoteNames, { skipPersist = false, skipRefresh = false } = {}) {
+    const next = normalizeNoteNamingSettings({
+      noteNaming: naming,
+      customNoteNames: customNames,
+      octaveNumbering: currentSettings.octaveNumbering
+    });
+    currentSettings.noteNaming = next.noteNaming;
+    currentSettings.customNoteNames = next.customNoteNames;
+    activeNoteNaming = getNoteNamingTable(next.noteNaming, next.customNoteNames);
+    if (!skipPersist) persistSettings(currentSettings);
+    if (!skipRefresh) refreshNoteNameDisplays();
+  }
+
+  function setOctaveNumbering(mode, { skipPersist = false, skipRefresh = false } = {}) {
+    currentSettings.octaveNumbering = OCTAVE_NUMBERING_MODES.includes(mode) ? mode : "standard";
+    if (!skipPersist) persistSettings(currentSettings);
+    if (!skipRefresh) refreshNoteNameDisplays();
+  }
+
+  // Syncs the Note Names select, its Customize button and the Octave numbers radios.
+  function updateNoteNamingUI() {
+    if (noteNamingSelect) {
+      if (!noteNamingSelect.options.length) {
+        for (const [key, preset] of Object.entries(NOTE_NAMING_PRESETS)) {
+          noteNamingSelect.add(new Option(preset.label, key));
+        }
+        noteNamingSelect.add(new Option("Custom\u2026", NOTE_NAMING_CUSTOM_ID));
+      }
+      noteNamingSelect.value = currentSettings.noteNaming;
+    }
+    if (noteNamesCustomBtn) {
+      noteNamesCustomBtn.setAttribute("aria-pressed",
+        currentSettings.noteNaming === NOTE_NAMING_CUSTOM_ID ? "true" : "false");
+    }
+    for (const input of octaveNumberingInputs) {
+      input.checked = input.value === currentSettings.octaveNumbering;
+    }
+  }
+
+  /*************
+   * CUSTOMIZE NOTE NAMES EDITOR
+   *************/
+  // Unlike the temperament editor, nothing here is live: the dialog edits a
+  // working copy, and only Apply writes it to currentSettings. The snapshot is
+  // what Cancel / Escape / the backdrop put back (which also re-syncs the Note
+  // Names select, e.g. after "Custom…" was chosen with nothing saved).
+  let noteNamesSnapshot = null;
+  let noteNamesWorking = null;
+  // Accidental boxes typed in by hand ("s<pc>" / "f<pc>"): renaming a natural
+  // leaves these alone.
+  let noteNamesHandEdited = new Set();
+  // Set on pointerdown so a text selection dragged out of the card onto the
+  // backdrop does not count as a backdrop click (and throw the edits away).
+  let noteNamesBackdropPointerDown = false;
+
+  // Copies, never the preset's own arrays: those are frozen, and writing into
+  // them throws in this (strict-mode) module.
+  function copyNoteNamesTable(table) {
+    return { sharps: [...table.sharps], flats: [...table.flats], rtl: !!table.rtl };
+  }
+
+  function isNoteNamesEditorOpen() {
+    return noteNamesEditor?.getAttribute("aria-hidden") === "false";
+  }
+
+  // The 12 rows are built once: English label (so every language shows which
+  // row is which), then a sharp-spelling box and a flat-spelling box.
+  function buildNoteNamesEditorRows() {
+    if (!noteNamesEditorRows || noteNamesEditorRows.querySelector("input")) return;
+    for (let pc = 0; pc < 12; pc++) {
+      const sharpEnglish = NOTE_NAMES_SHARP_UNICODE[pc];
+      const flatEnglish = NOTE_NAMES_FLAT_DISPLAY[pc];
+      const label = document.createElement("span");
+      label.className = "note-names-row-label";
+      label.textContent = sharpEnglish === flatEnglish ? sharpEnglish : sharpEnglish + "/" + flatEnglish;
+      noteNamesEditorRows.appendChild(label);
+      for (const [kind, english] of [["s", sharpEnglish], ["f", flatEnglish]]) {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = NOTE_NAME_MAX_LENGTH;
+        input.dir = "auto";
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        input.setAttribute("autocorrect", "off");
+        // An empty box falls back to the English name, so show that as the
+        // hint, spelled exactly as the fallback is (ASCII # for sharps).
+        input.placeholder = (kind === "s" ? NOTE_NAMING_PRESETS.english.sharps : NOTE_NAMING_PRESETS.english.flats)[pc];
+        input.dataset.kind = kind;
+        input.dataset.pc = String(pc);
+        input.setAttribute("aria-label", english + " name");
+        noteNamesEditorRows.appendChild(input);
+      }
+    }
+  }
+
+  // Start from: every preset, plus your saved names when there are some.
+  function fillNoteNamesStartSelect(hasSaved) {
+    if (!noteNamesStartSelect) return;
+    noteNamesStartSelect.innerHTML = "";
+    for (const [key, preset] of Object.entries(NOTE_NAMING_PRESETS)) {
+      noteNamesStartSelect.add(new Option(preset.label, key));
+    }
+    if (hasSaved) {
+      noteNamesStartSelect.add(new Option("Custom (saved)", NOTE_NAMING_CUSTOM_ID));
+    }
+  }
+
+  // Replaces all 24 boxes and the direction, and forgets hand edits.
+  function loadNoteNamesStart(id) {
+    const useSaved = id === NOTE_NAMING_CUSTOM_ID && !!noteNamesSnapshot?.customNoteNames;
+    const presetId = Object.prototype.hasOwnProperty.call(NOTE_NAMING_PRESETS, id) ? id : "english";
+    noteNamesWorking = copyNoteNamesTable(useSaved
+      ? noteNamesSnapshot.customNoteNames
+      : getNoteNamingTable(presetId));
+    noteNamesHandEdited = new Set();
+    if (noteNamesStartSelect) noteNamesStartSelect.value = useSaved ? NOTE_NAMING_CUSTOM_ID : presetId;
+    renderNoteNamesEditor();
+  }
+
+  // Boxes, direction and preview from the working table. The box being typed in
+  // is skipped so its caret (and any IME composition) is not disturbed.
+  function renderNoteNamesEditor() {
+    if (!noteNamesEditorRows || !noteNamesWorking) return;
+    const active = document.activeElement;
+    for (const input of noteNamesEditorRows.querySelectorAll("input[data-pc]")) {
+      const list = input.dataset.kind === "s" ? noteNamesWorking.sharps : noteNamesWorking.flats;
+      if (input !== active) input.value = list[Number(input.dataset.pc)] ?? "";
+      // Derived accidentals are already kept to the saved length
+      // (fitNoteNameLength), so this is only a safety net for a box that is
+      // somehow longer than what Apply keeps.
+      const tooLong = input.value.trim().length > NOTE_NAME_MAX_LENGTH;
+      input.classList.toggle("is-too-long", tooLong);
+      input.title = tooLong ? `Only the first ${NOTE_NAME_MAX_LENGTH} characters are kept` : "";
+    }
+    const direction = noteNamesWorking.rtl ? "rtl" : "ltr";
+    for (const input of noteNamesDirectionInputs) input.checked = input.value === direction;
+    renderNoteNamesPreview();
+  }
+
+  // The current Accidentals mode's 12 names, no octave, rendered as the grid
+  // renders them (same normalization and English fallback as Apply would give).
+  function renderNoteNamesPreview() {
+    if (!noteNamesPreview || !noteNamesWorking) return;
+    const shown = getNoteNamingTable(NOTE_NAMING_CUSTOM_ID, noteNamesWorking);
+    const names = accidentalMode === "flats" ? shown.flats : shown.sharps;
+    noteNamesPreview.innerHTML = names
+      .map((name) => "<span>" + noteLabelHtml(name, "", shown.rtl) + "</span>")
+      .join("");
+  }
+
+  function onNoteNamesBoxInput(input) {
+    const pc = Number(input.dataset.pc);
+    if (NATURAL_PCS.includes(pc)) {
+      // Fills both of the natural's boxes and renames the accidentals built
+      // from it, except boxes edited by hand.
+      noteNamesWorking = renameNaturalInTable(noteNamesWorking, pc, input.value, noteNamesHandEdited);
+    } else {
+      const kind = input.dataset.kind;
+      noteNamesHandEdited.add(kind + pc);
+      (kind === "s" ? noteNamesWorking.sharps : noteNamesWorking.flats)[pc] = input.value;
+    }
+    renderNoteNamesEditor();
+  }
+
+  function openNoteNamesEditor({ seedFrom } = {}) {
+    if (!noteNamesEditor) return;
+    buildNoteNamesEditorRows();
+    const saved = normalizeCustomNoteNames(currentSettings.customNoteNames);
+    noteNamesSnapshot = {
+      noteNaming: currentSettings.noteNaming,
+      customNoteNames: saved ? copyNoteNamesTable(saved) : null
+    };
+    fillNoteNamesStartSelect(!!saved);
+    // Your saved names come back if you have any; otherwise start from the
+    // naming that was showing (or the one passed in by the Note Names select).
+    loadNoteNamesStart(saved ? NOTE_NAMING_CUSTOM_ID : (seedFrom ?? currentSettings.noteNaming));
+    if (noteNamesDeleteBtn) noteNamesDeleteBtn.disabled = !saved;
+    noteNamesEditor.setAttribute("aria-hidden", "false");
+    document.addEventListener("keydown", onNoteNamesEditorKeyDown, true);
+  }
+
+  // apply: true saves the boxes as your custom names and switches to them --
+  // unless they show a preset unchanged, which selects that preset and leaves
+  // the saved custom names as they were.
+  // apply: false (Cancel, Escape, backdrop) restores what was there on open.
+  function closeNoteNamesEditor({ apply } = {}) {
+    if (!noteNamesEditor) return;
+    if (apply && noteNamesWorking) {
+      const naming = noteNamingForApply(noteNamesWorking);
+      setNoteNaming(naming, naming === NOTE_NAMING_CUSTOM_ID
+        ? normalizeCustomNoteNames(noteNamesWorking)
+        : currentSettings.customNoteNames);
+    } else if (noteNamesSnapshot) {
+      setNoteNaming(noteNamesSnapshot.noteNaming, noteNamesSnapshot.customNoteNames);
+    }
+    noteNamesSnapshot = null;
+    noteNamesWorking = null;
+    noteNamesHandEdited = new Set();
+    noteNamesEditor.setAttribute("aria-hidden", "true");
+    document.removeEventListener("keydown", onNoteNamesEditorKeyDown, true);
+  }
+
+  // The Options Reset keeps custom names, so this is the way to clear them.
+  function deleteCustomNoteNames() {
+    if (!confirm("Delete your custom note names?")) return;
+    currentSettings.customNoteNames = null;
+    setNoteNaming(namingAfterCustomDelete(currentSettings.noteNaming), null);
+    // The delete is the outcome: there is nothing left for Cancel to restore.
+    noteNamesSnapshot = null;
+    closeNoteNamesEditor({ apply: false });
+  }
+
+  // Capture phase, so Escape closes only this dialog and not the Options panel
+  // underneath it (whose own Escape listener is on the bubble phase).
+  function onNoteNamesEditorKeyDown(event) {
+    if (event.key !== "Escape" || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeNoteNamesEditor({ apply: false });
+  }
+
+  // Rewrites the leading key of each Transposition option in the active naming.
+  function updateTranspositionLabels() {
+    if (!transpositionSelect) return;
+    for (const opt of transpositionSelect.options) {
+      if (opt.dataset.suffix === undefined) {
+        const text = opt.textContent;
+        const sp = text.indexOf(" ");
+        opt.dataset.suffix = sp >= 0 ? text.slice(sp) : "";
+      }
+      const pc = ((Number(opt.value) % 12) + 12) % 12;
+      opt.textContent = noteText(activeNoteNaming.flats[pc]) + opt.dataset.suffix;
+    }
+  }
+
+  function refreshNoteNameDisplays() {
+    updateNoteNamingUI();
+    rebuildRowStartSelectOptions();
+    rebuildLowNoteSelectOptions();
+    rebuildPitchCenterSelectOptions();
+    updateTranspositionLabels();
+    updateTemperamentUiState();
+    updateGridLabelsForAccidentals();
+    updateNoteReadoutText();
+    // The sidebar's "Key=…" is read from the Transposition labels just rebuilt.
+    updateQuickState();
+    highlightGridCell(lastHighlightedMidi, lastHighlightedCents);
+    if (noteViewActive) {
+      renderNoteView();
+    }
+    if (noteStatsOverlay && noteStatsOverlay.classList.contains("open")) {
+      renderNoteStatsOverlay();
+    }
+    // The editor's preview follows the Accidentals mode.
+    if (isNoteNamesEditorOpen()) renderNoteNamesPreview();
   }
 
   function getNoteNameForMidi(midi, mode = accidentalMode) {
@@ -8084,17 +9190,84 @@
     attackSpeedValueEl.textContent = formatAttackSpeedText(attackMs);
   }
 
+  function gridLabelHtml(midi, { stacked = false } = {}) {
+    const octave = Math.floor(midi / 12) - 1;
+    return noteLabelHtml(getNoteNameForMidi(midi),
+      formatOctaveNumber(octave, currentSettings.octaveNumbering), activeNoteNaming.rtl, { stacked });
+  }
+
   function updateGridLabelsForAccidentals() {
     for (const midi in midiToCellEl) {
       const cell = midiToCellEl[midi];
       if (!cell) continue;
       const label = cell.querySelector(".note-label");
       if (!label) continue;
-      const midiNum = Number(midi);
-      const noteName = getNoteNameForMidi(midiNum);
-      const octave = Math.floor(midiNum / 12) - 1;
-      label.innerHTML = `${noteName.replace('♭', '<span class="flat-sym">♭</span>')}<sup>${octave}</sup>`;
+      label.classList.remove("label-stacked");
+      label.style.removeProperty("--label-fit");
+      label.innerHTML = gridLabelHtml(Number(midi));
     }
+    scheduleGridLabelFit();
+  }
+
+  // Long names fit their own cell. Every label starts at today's size. As
+  // today, a column may widen a little for a wide label: English sharps on the
+  // narrowest phone widen theirs by about a quarter, and that look is kept,
+  // because English with the standard names must look exactly as it does
+  // today (fitting every cell to an equal share would shrink English on phones).
+  // Only when a column would widen by more than GRID_COLUMN_STRETCH_LIMIT, or
+  // the grid would no longer fit, do the columns go back to their own shares
+  // (the widths the temperament gives them); then each label wider than its
+  // own cell is shrunk by itself (to no less than 0.7), and one still too wide
+  // gets the stacked layout (♯/♭ on a second line, then "…"). A long name
+  // never changes the size of any other label.
+  const GRID_COLUMN_STRETCH_LIMIT = 1.35;
+  let gridLabelFitFrame = 0;
+
+  function fitGridLabels() {
+    gridLabelFitFrame = 0;
+    if (!noteGrid) return;
+    const items = [];
+    // Writes first: every label back to today's size and layout...
+    noteGrid.classList.remove("labels-fitted");
+    for (const midi in midiToCellEl) {
+      const cell = midiToCellEl[midi];
+      const label = cell?.querySelector(".note-label");
+      if (!label) continue;
+      if (label.classList.contains("label-stacked")) {
+        label.classList.remove("label-stacked");
+        label.innerHTML = gridLabelHtml(Number(midi));
+      }
+      label.style.removeProperty("--label-fit");
+      items.push({ midi: Number(midi), cell, label });
+    }
+    // ...then the reads, so layout is computed once per step. A hidden grid
+    // (Note View) has no width; it is refitted when it is shown again.
+    const gridWidth = noteGrid.clientWidth;
+    if (!gridWidth) return;
+    const weights = getGridColumnWidths(gridLowestMidiC ?? 0);
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+    const stretched = items.some(({ midi, cell }) => {
+      const col = (((midi - (gridLowestMidiC ?? 0)) % 12) + 12) % 12;
+      return cell.offsetWidth > GRID_COLUMN_STRETCH_LIMIT * gridWidth * weights[col] / totalWeight;
+    });
+    if (!stretched && noteGrid.scrollWidth <= gridWidth + 1) return;
+    noteGrid.classList.add("labels-fitted");
+    for (const item of items) {
+      item.fit = fitLabelScale(item.label.getBoundingClientRect().width, item.cell.clientWidth);
+    }
+    // ...then the writes for the few labels that do not fit.
+    for (const { midi, label, fit } of items) {
+      if (fit.scale < 1) label.style.setProperty("--label-fit", String(Math.floor(fit.scale * 1000) / 1000));
+      if (fit.overflow) {
+        label.classList.add("label-stacked");
+        label.innerHTML = gridLabelHtml(midi, { stacked: true });
+      }
+    }
+  }
+
+  function scheduleGridLabelFit() {
+    if (gridLabelFitFrame) return;
+    gridLabelFitFrame = requestAnimationFrame(fitGridLabels);
   }
 
   function updateNoteReadoutText() {
@@ -8113,6 +9286,7 @@
         noteOctaveEl.classList.add("note-status");
       }
       noteEl?.classList.add("note-status-mode");
+      fitNoteReadout();
       return;
     }
 
@@ -8131,6 +9305,7 @@
         noteOctaveEl.classList.add("note-status");
       }
       noteEl?.classList.add("note-status-mode");
+      fitNoteReadout();
       return;
     }
 
@@ -8141,8 +9316,8 @@
     if (lastDisplayedMidi != null) {
       const noteName = getNoteNameForMidi(lastDisplayedMidi);
       const octave = Math.floor(lastDisplayedMidi / 12) - 1;
-      const letter = noteName.charAt(0) || "";
-      const accidental = noteName.slice(1) || "";
+      const { base: letter, accidental } = splitNoteName(noteName);
+      noteEl?.classList.toggle("note-rtl", activeNoteNaming.rtl);
 
       if (noteLetterEl) noteLetterEl.textContent = letter || "";
       if (noteAccidentalEl) {
@@ -8150,7 +9325,7 @@
         noteAccidentalEl.classList.toggle("empty", accidental === "");
         noteAccidentalEl.setAttribute("aria-hidden", accidental ? "false" : "true");
       }
-      if (noteOctaveEl) noteOctaveEl.textContent = `${octave}`;
+      if (noteOctaveEl) noteOctaveEl.textContent = formatOctaveNumber(octave, currentSettings.octaveNumbering);
     } else {
       if (noteLetterEl) {
         noteLetterEl.textContent = "";
@@ -8165,6 +9340,88 @@
         noteOctaveEl.textContent = "";
         noteOctaveEl.classList.remove("note-status");
       }
+    }
+    fitNoteReadout();
+  }
+
+  // The active-note readout fits its own space the way a grid label fits its
+  // cell: today's size unless the name is wider than its own space
+  // (noteReadoutRoom); then
+  // only the readout shrinks (to no less than READOUT_FIT_FLOOR), and past
+  // that the name ends in "…". Status text (Paused, Mic Disabled) is never
+  // touched. Layout is read only when the text changes, or (force) when the
+  // slot is resized.
+  let noteReadoutFitKey = "";
+  // Where the readout's row ends (no button beside it), it may still overhang
+  // by 1 px into the panel's padding, where nothing is cut or covered: today
+  // Ре4 (Cyrillic) is 0.8 px wider than its slot at 1280 px and looks whole.
+  const NOTE_READOUT_EDGE_OVERHANG_PX = 1;
+  // Lower than the grid's 0.7: the readout is the app's largest text, so at half
+  // size it is still big, and every preset name then shows whole at every width.
+  const READOUT_FIT_FLOOR = 0.5;
+
+  // The readout's own space: centred on its slot, as wide as it can be without
+  // reaching the buttons beside it (or more than 1 px past the end of its
+  // row). Today a readout may be wider than its slot and spread into the gap
+  // before the buttons (English G♯ on a 320 px phone does), and that is kept.
+  // Exact (fractional) widths: rounded ones can be most of a pixel too generous.
+  function noteReadoutRoom() {
+    const slotRect = pitchBlockFixedSlot.getBoundingClientRect();
+    const row = pitchBlockFixedSlot.parentElement;
+    const rowRect = row ? row.getBoundingClientRect() : slotRect;
+    let leftBound = rowRect.left - NOTE_READOUT_EDGE_OVERHANG_PX;
+    let rightBound = rowRect.right + NOTE_READOUT_EDGE_OVERHANG_PX;
+    for (const sibling of row ? row.children : []) {
+      if (sibling === pitchBlockFixedSlot) continue;
+      const r = sibling.getBoundingClientRect();
+      // Only a visible neighbour on the readout's own line counts.
+      if (r.width === 0 || r.bottom <= slotRect.top || r.top >= slotRect.bottom) continue;
+      if (r.right <= slotRect.left + 0.5) leftBound = Math.max(leftBound, r.right);
+      else if (r.left >= slotRect.right - 0.5) rightBound = Math.min(rightBound, r.left);
+    }
+    const centre = slotRect.left + slotRect.width / 2;
+    return 2 * Math.max(0, Math.min(centre - leftBound, rightBound - centre));
+  }
+
+  // What the fit depends on: the readout's text and classes, leaving out the
+  // note-tight class the fit itself adds (else the "…" case would never match
+  // and would redo layout every frame).
+  function noteReadoutFitKeyNow() {
+    const classes = [...noteEl.classList].filter((name) => name !== "note-tight");
+    return classes.join(" ") + "|" + noteEl.textContent;
+  }
+
+  function fitNoteReadout({ force = false } = {}) {
+    if (!noteEl || !pitchBlockFixedSlot) return;
+    const key = noteReadoutFitKeyNow();
+    if (!force && key === noteReadoutFitKey) return;
+    noteReadoutFitKey = key;
+    noteEl.classList.remove("note-tight");
+    noteEl.style.removeProperty("--note-fit");
+    noteEl.style.removeProperty("max-width");
+    if (noteEl.classList.contains("note-status-mode") || !noteLetterEl?.textContent) return;
+    const room = noteReadoutRoom();
+    const fit = fitLabelScale(noteEl.getBoundingClientRect().width, room, READOUT_FIT_FLOOR);
+    let scale = Math.floor(fit.scale * 1000) / 1000;
+    if (scale < 1) noteEl.style.setProperty("--note-fit", String(scale));
+    if (scale < 1 && !fit.overflow) {
+      // Glyph widths don't scale exactly with the font size, so a scaled name
+      // can come out a fraction of a pixel too wide: measure once more and
+      // shrink by the remainder (still no smaller than READOUT_FIT_FLOOR).
+      const scaledWidth = noteEl.getBoundingClientRect().width;
+      if (scaledWidth > room) {
+        scale = Math.floor(scale * (room / scaledWidth) * 1000) / 1000;
+        if (scale < READOUT_FIT_FLOOR) {
+          scale = READOUT_FIT_FLOOR;
+          fit.overflow = true;
+        }
+        noteEl.style.setProperty("--note-fit", String(scale));
+      }
+    }
+    if (fit.overflow) {
+      // The readout's box is sized by its content, so cap it for the "…".
+      noteEl.classList.add("note-tight");
+      noteEl.style.maxWidth = `${Math.max(0, room)}px`;
     }
   }
 
@@ -8310,7 +9567,12 @@
     if (transpositionSelect) {
       const opt = transpositionSelect.options[transpositionSelect.selectedIndex] || null;
       const text = opt ? opt.textContent : "";
-      keyText = text ? text.split(" ")[0] : keyText;
+      if (text) {
+        const suffix = opt.dataset.suffix;
+        // Keeps the right-to-left isolate around a Hebrew name, so its ♯/♭
+        // stays on the left of the name.
+        keyText = suffix !== undefined ? text.slice(0, text.length - suffix.length) : text.split(" ")[0];
+      }
       keyText = `Key=${keyText.replace(/\s+/g,"")}`;
     }
     let modeText = "Medium Mode";
@@ -8556,6 +9818,16 @@
     applyEffectiveMicGain();
     updateMicGainAutoBadge();
 
+    const namingNorm = normalizeNoteNamingSettings(settings);
+    if (settings.noteNaming !== namingNorm.noteNaming ||
+        settings.octaveNumbering !== namingNorm.octaveNumbering ||
+        JSON.stringify(settings.customNoteNames ?? null) !== JSON.stringify(namingNorm.customNoteNames)) {
+      needsPersist = true;
+    }
+    // The setAccidentalMode call below refreshes every note-name display once.
+    setNoteNaming(namingNorm.noteNaming, namingNorm.customNoteNames, { skipPersist: true, skipRefresh: true });
+    setOctaveNumbering(namingNorm.octaveNumbering, { skipPersist: true, skipRefresh: true });
+
     const originalAccidental = settings.accidentalMode;
     const accidentalVal = originalAccidental === "flats" ? "flats" : "sharps";
     if (originalAccidental !== accidentalVal) needsPersist = true;
@@ -8790,17 +10062,8 @@
     accidentalMode = nextMode;
     currentSettings.accidentalMode = nextMode;
     if (!skipPersist) persistSettings(currentSettings);
-    rebuildRowStartSelectOptions();
-    rebuildLowNoteSelectOptions();
-    rebuildPitchCenterSelectOptions();
-    updateTemperamentUiState();
     updateAccidentalToggleUI();
-    updateGridLabelsForAccidentals();
-    updateNoteReadoutText();
-    highlightGridCell(lastHighlightedMidi, lastHighlightedCents);
-    if (noteViewActive) {
-      renderNoteView();
-    }
+    refreshNoteNameDisplays();
   }
 
   /**********************
@@ -9074,7 +10337,7 @@
 
   function rebuildTemperamentSelectOptions() {
     const prev = currentSettings?.temperament || "equal";
-    for (const select of [bannerTemperamentSelect]) {
+    for (const select of [bannerTemperamentSelect, optionsTemperamentSelect]) {
       if (!select) continue;
       select.innerHTML = "";
       TEMPERAMENTS.forEach(t => {
@@ -9104,6 +10367,17 @@
     return `${writtenName} (concert ${names[concertPc]})`;
   }
 
+  // getPitchCenterLabel for display: only the note names are isolated, so with
+  // a right-to-left naming "(concert …)" keeps its left-to-right order.
+  function getPitchCenterDisplayLabel(pc = getPitchCenterPc()) {
+    const names = getNoteNamesForMode(accidentalMode);
+    const writtenName = noteText(names[pc] ?? "C");
+    const offset = getTransposeOffset();
+    if (!offset) return writtenName;
+    const concertPc = ((pc + offset) % 12 + 12) % 12;
+    return `${writtenName} (concert ${noteText(names[concertPc])})`;
+  }
+
   function rebuildPitchCenterSelectOptions(selectedPc = getPitchCenterPc()) {
     const value = String(((selectedPc % 12) + 12) % 12);
     for (const sel of [tempEditorCenterSelect, bannerPitchCenterSelect]) {
@@ -9113,7 +10387,7 @@
       for (const pc of [8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9]) {
         const opt = document.createElement("option");
         opt.value = String(pc);
-        opt.textContent = getPitchCenterLabel(pc);
+        opt.textContent = getPitchCenterDisplayLabel(pc);
         sel.appendChild(opt);
       }
       sel.value = value;
@@ -9162,11 +10436,22 @@
 
   // Not persisted: resets every reload, so a dismissed bar still reminds the
   // user at the start of the next session if a non-Equal temperament is active.
+  // Never true under Equal: resolveTemperamentBarDismiss makes that hide permanent.
   let temperamentBarSessionDismissed = false;
   // Tracks the temperament id as of the previous call, so the auto-enable/
   // un-dismiss below only fires on an actual temperament change, not on every
   // unrelated refresh (A4, stretch, etc. all funnel through this function too).
   let lastKnownTemperamentIdForBar = null;
+
+  // Whether the bar's (x) outlasts this session. Under any temperament other
+  // than Equal it hides the bar until reload, so the bar can remind the user a
+  // temperament is active. Under Equal there is nothing to remind them of, so
+  // it turns Show Temperament Bar off for good -- including when the bar was
+  // dismissed under another temperament and the user then steps back to Equal.
+  function resolveTemperamentBarDismiss(isEqual, showBar, sessionDismissed) {
+    if (isEqual && sessionDismissed) return { showBar: false, sessionDismissed: false };
+    return { showBar, sessionDismissed };
+  }
 
   // Pitch center has no effect under equal temperament, so dim it there.
   function updateTemperamentUiState() {
@@ -9176,6 +10461,9 @@
     const activeId = currentSettings?.temperament || "equal";
     if (bannerTemperamentSelect) {
       bannerTemperamentSelect.value = activeId;
+    }
+    if (optionsTemperamentSelect) {
+      optionsTemperamentSelect.value = activeId;
     }
     // The editor's own copy of the list. The main control is behind a blurred
     // veil while the editor is open, so this is the only readable confirmation
@@ -9204,6 +10492,13 @@
           persistSettings(currentSettings);
         }
       }
+    }
+    const settled = resolveTemperamentBarDismiss(
+      isEqual, !!currentSettings.showTemperamentBar, temperamentBarSessionDismissed);
+    temperamentBarSessionDismissed = settled.sessionDismissed;
+    if (settled.showBar !== !!currentSettings.showTemperamentBar) {
+      currentSettings.showTemperamentBar = settled.showBar;
+      persistSettings(currentSettings);
     }
     // Visibility is driven entirely by the Show Temperament Bar setting (plus
     // this session's dismiss state) -- deliberately NOT by isEqual, so the bar
@@ -9243,7 +10538,7 @@
       tempEditorCenterSelect.value = centerPc;
     }
     if (tempEditorCenterName) {
-      tempEditorCenterName.textContent = getPitchCenterLabel();
+      tempEditorCenterName.textContent = getPitchCenterDisplayLabel();
     }
     if (tempEditorA4) {
       tempEditorA4.textContent = `A4=${currentSettings?.a4 ?? A4 ?? 440}`;
@@ -9260,7 +10555,7 @@
     const centerPc = getPitchCenterPc();
     const degrees = getActiveTemperamentDegrees();
     const aDegreeCents = degrees[((9 - centerPc) % 12 + 12) % 12] ?? 0;
-    const centerName = `${(getNoteNamesForMode(accidentalMode)[centerPc] ?? "")}4`;
+    const centerName = noteText(getNoteNamesForMode(accidentalMode)[centerPc] ?? "") + formatOctaveNumber(4, currentSettings.octaveNumbering);
     const centerEqualHz = a4Hz * Math.pow(2, (60 + centerPc - 69) / 12);
     const hz = v => `${v.toFixed(2)} Hz`;
     const rows = currentSettings?.temperamentAnchor === "a4"
@@ -9316,7 +10611,7 @@
 
       const note = document.createElement("span");
       note.className = "temp-row-note";
-      note.textContent = names[pc] ?? "";
+      note.textContent = noteText(names[pc] ?? "");
 
       const deg = document.createElement("span");
       deg.className = "temp-row-degree";
@@ -9625,7 +10920,7 @@
       if (tempId === "equal") {
         dbgTemperament.textContent = "Equal Temperament";
       } else {
-        dbgTemperament.textContent = `${getTemperamentLabel()} (center ${getPitchCenterLabel()})`;
+        dbgTemperament.textContent = `${getTemperamentLabel()} (center ${getPitchCenterDisplayLabel()})`;
       }
     }
 
@@ -9751,7 +11046,7 @@
     for (const idx of [8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9]) {
       const opt = document.createElement("option");
       opt.value = String(idx);
-      opt.textContent = names[idx];
+      opt.textContent = noteText(names[idx]);
       rowStartSelect.appendChild(opt);
     }
     const chosen = rowStartSelect.querySelector(`option[value="${prevVal}"]`) ? prevVal : String(selectedIdx);
@@ -9774,7 +11069,7 @@
       if (midiVal > maxTopMidi) break;
       const opt = document.createElement("option");
       opt.value = `${valueBase}${oct}`;
-      opt.textContent = `${displayBase}${oct}`;
+      opt.textContent = noteText(displayBase) + formatOctaveNumber(oct, currentSettings.octaveNumbering, { always: true });
       lowNoteSelect.appendChild(opt);
     }
     let chosen = prevVal;
@@ -9869,6 +11164,8 @@
     if (!noteGrid) return;
     const widths = getGridColumnWidths(gridLowestMidiC ?? 0);
     noteGrid.style.gridTemplateColumns = widths.map(w => `${w.toFixed(4)}fr`).join(" ");
+    // Columns can change width without the grid changing size.
+    scheduleGridLabelFit();
   }
 
   function buildGrid({ preserveStain = true } = {}) {
@@ -9912,8 +11209,6 @@
     for (let rowStartMidi of rowsReversed) {
       for (let i = 0; i < 12; i++) {
         const midiVal = rowStartMidi + i;
-        const noteName = getNoteNameForMidi(midiVal);
-        const octave   = Math.floor(midiVal / 12) - 1;
 
         const cell = document.createElement("div");
         cell.className = "grid-cell";
@@ -9921,7 +11216,7 @@
 
         const label = document.createElement("span");
         label.className = "note-label";
-        label.innerHTML = `${noteName.replace('♭', '<span class="flat-sym">♭</span>')}<sup>${octave}</sup>`;
+        label.innerHTML = gridLabelHtml(midiVal);
         cell.appendChild(label);
 
         const indicator = document.createElement("div");
@@ -9937,6 +11232,7 @@
     }
 
     cellState = nextCellState;
+    scheduleGridLabelFit();
     markNoteViewDataDirty();
     recalcNoteViewPaintState();
 
@@ -10767,6 +12063,28 @@
     }, { passive: true });
   }
 
+  // The readout's space changes with the window and the sidebar layout. Only a
+  // width change matters (fitting changes the readout's own height).
+  if (pitchBlockFixedSlot && typeof ResizeObserver !== "undefined") {
+    let lastSlotWidth = -1;
+    new ResizeObserver(() => {
+      const width = pitchBlockFixedSlot.getBoundingClientRect().width;
+      if (width === lastSlotWidth) return;
+      lastSlotWidth = width;
+      fitNoteReadout({ force: true });
+    }).observe(pitchBlockFixedSlot);
+  } else {
+    window.addEventListener("resize", () => fitNoteReadout({ force: true }), { passive: true });
+  }
+
+  // Window resize, Mini UI, the sidebar, and the grid coming back from Note
+  // View all change the cells' widths: refit the labels.
+  if (noteGrid && typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => scheduleGridLabelFit()).observe(noteGrid);
+  } else {
+    window.addEventListener("resize", () => scheduleGridLabelFit(), { passive: true });
+  }
+
   if (noteViewContainer && typeof ResizeObserver !== "undefined") {
     const noteViewResizeObserver = new ResizeObserver(() => {
       scheduleNoteViewResizeRender();
@@ -10824,6 +12142,21 @@
     }
 
     return maxX + rightMargin;
+  }
+
+  // Note View names fit their own balloon or ribbon the way grid labels fit
+  // their cells (fitLabelScale): shrink by itself to no less than 0.7, then cut
+  // the name with "…" (at least one character is kept). measure(scale, text)
+  // gives the drawn width of the label with that name text at that scale.
+  function fitNoteViewName(text, availableWidth, measure) {
+    const fit = fitLabelScale(measure(1, text), availableWidth);
+    const chars = Array.from(text);
+    if (!fit.overflow || chars.length <= 1) return { scale: fit.scale, text };
+    for (let n = chars.length - 1; n > 1; n--) {
+      const cut = chars.slice(0, n).join("") + "\u2026";
+      if (measure(fit.scale, cut) <= availableWidth) return { scale: fit.scale, text: cut };
+    }
+    return { scale: fit.scale, text: chars[0] + "\u2026" };
   }
 
   function renderRibbonsNotes(ctx, mergedNotes, params) {
@@ -11039,17 +12372,29 @@
       ctx.shadowOffsetY = 0;
 
       const noteName = getNoteNameForMidi(midi, accidentalMode);
-      const fontSize = Math.round(balloonRadius * 0.8);
-      ctx.font = `bold ${fontSize}px sans-serif`;
+      const baseFontSize = Math.round(balloonRadius * 0.8);
+      ctx.font = `bold ${baseFontSize}px sans-serif`;
 
       // Check for accidentals (sharp or flat) and render as two lines
-      const hasFlat = noteName.includes("♭");
-      const hasSharp = noteName.includes("♯") || noteName.includes("#");
-      if (hasFlat || hasSharp) {
-        const letter = noteName.charAt(0);
-        const accidental = hasFlat ? "♭" : "♯";
+      const prevDirection = ctx.direction;
+      ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
+      const { base: rawLetter, accidental: rawAccidental } = splitNoteName(noteName);
+      // The accidental has its own line, so only the name must fit the ribbon,
+      // inside its 2 px border. A short ribbon always allows 0.8 radius, the
+      // width of the shortest ribbon: room for any one English letter, so
+      // English names are never shrunk.
+      const nameRoom = Math.max(ribbonWidth - 4, ribbonWidth * 0.8, balloonRadius * 0.8);
+      const fitted = fitNoteViewName(rawAccidental ? rawLetter : noteName, nameRoom, (scale, text) => {
+        ctx.font = `bold ${baseFontSize * scale}px sans-serif`;
+        return ctx.measureText(text).width;
+      });
+      const fontSize = baseFontSize * fitted.scale;
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      if (rawAccidental) {
+        const letter = fitted.text;
+        const accidental = rawAccidental === "♭" ? "♭" : "♯";
         const lineSpacing = fontSize * 0.9;
-        const accidentalSize = Math.round(balloonRadius * 0.68);
+        const accidentalSize = Math.round(balloonRadius * 0.68) * fitted.scale;
 
         // Draw letter on top line
         ctx.font = `bold ${fontSize}px sans-serif`;
@@ -11060,8 +12405,9 @@
         ctx.fillText(accidental, ribbonCenterX, yPos + lineSpacing / 2 + fontSize * 0.12);
       } else {
         // No accidental - single line centered
-        ctx.fillText(noteName, ribbonCenterX, yPos);
+        ctx.fillText(fitted.text, ribbonCenterX, yPos);
       }
+      ctx.direction = prevDirection;
 
       // Reset shadow for border drawing
       ctx.shadowColor = "transparent";
@@ -11284,19 +12630,58 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
 
-        ctx.font = `bold ${Math.round(balloonRadius * 0.8)}px sans-serif`;
+        const nameFontSize = Math.round(balloonRadius * 0.8);
+        const flatFontSize = Math.round(balloonRadius * 0.72);
         const noteName = getNoteNameForMidi(midi, accidentalMode);
-        if (noteName.includes("♭")) {
-          const parts = noteName.split("♭");
-          const letter = parts[0] ?? "";
-          const accidental = "♭";
-          const accidentalSize = Math.round(balloonRadius * 0.72);
-          ctx.fillText(letter, xPos - accidentalSize * 0.2, yPos - balloonRadius * 0.1 + 4);
-          ctx.font = `bold ${accidentalSize}px sans-serif`;
-          ctx.fillText(accidental, xPos + accidentalSize * 0.35, yPos - balloonRadius * 0.1 + 4);
+        const prevDirection = ctx.direction;
+        ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
+        const { base: letter, accidental } = splitNoteName(noteName);
+        const nameY = yPos - balloonRadius * 0.1 + 4;
+        const isFlat = accidental === "♭";
+        // Flats sit beside the name. A one-letter English name (none is wider
+        // than 0.8 em) keeps the old, tucked-in spacing; a wider name and its
+        // flat are set side by side by their inked shapes (the ♭ glyph has wide
+        // margins), a small gap apart, centred together.
+        const layoutName = (scale, text) => {
+          ctx.font = `bold ${nameFontSize * scale}px sans-serif`;
+          if (!isFlat) return { width: ctx.measureText(text + accidental).width };
+          const nameMetrics = ctx.measureText(text);
+          const nameWidth = nameMetrics.width;
+          ctx.font = `bold ${flatFontSize * scale}px sans-serif`;
+          const flatMetrics = ctx.measureText(accidental);
+          const flatWidth = flatMetrics.width;
+          if (nameWidth > nameFontSize * scale * 0.8) {
+            const gap = nameFontSize * scale * 0.2;
+            const width = nameMetrics.actualBoundingBoxLeft + nameMetrics.actualBoundingBoxRight + gap +
+              flatMetrics.actualBoundingBoxLeft + flatMetrics.actualBoundingBoxRight;
+            const nameOffset = -width / 2 + nameMetrics.actualBoundingBoxLeft;
+            const flatOffset = nameOffset + nameMetrics.actualBoundingBoxRight + gap + flatMetrics.actualBoundingBoxLeft;
+            return { width, nameOffset, flatOffset };
+          }
+          const nameOffset = -flatFontSize * scale * 0.2;
+          const flatOffset = flatFontSize * scale * 0.35;
+          const left = Math.min(nameOffset - nameWidth / 2, flatOffset - flatWidth / 2);
+          const right = Math.max(nameOffset + nameWidth / 2, flatOffset + flatWidth / 2);
+          return { width: right - left, nameOffset, flatOffset };
+        };
+        // About the inner width of the balloon where the name sits; a short
+        // note's balloon is narrow, so never count it as less than 1.8 radii.
+        const nameRoom = Math.max(1.8 * balloonRadius, 1.7 * horizontalRadius);
+        const fitted = fitNoteViewName(letter, nameRoom,
+          (scale, text) => layoutName(scale, text).width);
+        if (isFlat) {
+          // Right-to-left names put the flat on the left.
+          const side = activeNoteNaming.rtl ? -1 : 1;
+          const { nameOffset, flatOffset } = layoutName(fitted.scale, fitted.text);
+          ctx.font = `bold ${nameFontSize * fitted.scale}px sans-serif`;
+          ctx.fillText(fitted.text, xPos + side * nameOffset, nameY);
+          ctx.font = `bold ${flatFontSize * fitted.scale}px sans-serif`;
+          ctx.fillText(accidental, xPos + side * flatOffset, nameY);
         } else {
-          ctx.fillText(noteName, xPos, yPos - balloonRadius * 0.1 + 4);
+          ctx.font = `bold ${nameFontSize * fitted.scale}px sans-serif`;
+          ctx.fillText(fitted.text + accidental, xPos, nameY);
         }
+        ctx.direction = prevDirection;
 
         ctx.font = `${Math.round(balloonRadius * 0.45)}px sans-serif`;
         const durSecRaw = durMs / 1000;
@@ -12697,6 +14082,13 @@
     });
   }
 
+  // Same as Escape and the backdrop: drop the pending colors and theme.
+  if (paletteCancelBtn) {
+    paletteCancelBtn.addEventListener("click", () => {
+      closePaletteOverlay({ apply: false });
+    });
+  }
+
   if (paletteResetBtn) {
     paletteResetBtn.addEventListener("click", () => {
       currentPalette = normalizePalette(DEFAULT_PALETTE);
@@ -13557,11 +14949,13 @@
     });
   }
 
-  if (bannerTemperamentSelect) {
-    // Unlike the Options pulldown, picking Custom here just activates whatever
-    // table is already saved -- the gear icon beside it is the way into the editor.
-    bannerTemperamentSelect.addEventListener("change", () => {
-      currentSettings.temperament = bannerTemperamentSelect.value;
+  // The bar's list and the Options list behave alike: picking Custom just
+  // activates whatever table is already saved. The way into the editor is the
+  // gear beside the bar's list, or Customize... beside the Options one.
+  for (const select of [bannerTemperamentSelect, optionsTemperamentSelect]) {
+    if (!select) continue;
+    select.addEventListener("change", () => {
+      currentSettings.temperament = select.value;
       persistSettings(currentSettings);
       refreshAfterTuningChange();
     });
@@ -13618,9 +15012,9 @@
   }
 
   if (temperamentBannerDismissBtn) {
-    // Session-only: does not touch the Show Temperament Bar setting, so the
-    // bar is back the next time this temperament is (re)selected or the app
-    // is reloaded.
+    // Under a non-Equal temperament this is session-only: the bar is back the
+    // next time a temperament is (re)selected or the app is reloaded. Under
+    // Equal, updateTemperamentUiState turns Show Temperament Bar off for good.
     temperamentBannerDismissBtn.addEventListener("click", () => {
       temperamentBarSessionDismissed = true;
       updateTemperamentUiState();
@@ -13732,6 +15126,82 @@
     });
   }
 
+  // The badge goes for good once Note Names has been used: the list or Customize.
+  function markNoteNamesNewSeen() {
+    if (noteNamesNewBadge) noteNamesNewBadge.hidden = true;
+    try { localStorage.setItem(NOTE_NAMES_NEW_SEEN_KEY, "1"); } catch (_) {}
+  }
+  try {
+    if (noteNamesNewBadge && localStorage.getItem(NOTE_NAMES_NEW_SEEN_KEY)) noteNamesNewBadge.hidden = true;
+  } catch (_) {}
+
+  if (noteNamingSelect) {
+    noteNamingSelect.addEventListener("change", () => {
+      markNoteNamesNewSeen();
+      const value = noteNamingSelect.value;
+      if (value === NOTE_NAMING_CUSTOM_ID && !currentSettings.customNoteNames) {
+        // The editor decides whether Custom sticks; keep showing the previous naming until it does.
+        const previous = currentSettings.noteNaming;
+        updateNoteNamingUI();
+        openNoteNamesEditor({ seedFrom: previous });
+      } else {
+        setNoteNaming(value);
+      }
+    });
+  }
+  if (noteNamesCustomBtn) {
+    noteNamesCustomBtn.addEventListener("click", () => {
+      markNoteNamesNewSeen();
+      openNoteNamesEditor();
+    });
+  }
+
+  if (noteNamesEditorRows) {
+    noteNamesEditorRows.addEventListener("input", event => {
+      if (!noteNamesWorking || !event.target?.matches?.("input[data-pc]")) return;
+      onNoteNamesBoxInput(event.target);
+    });
+  }
+  if (noteNamesStartSelect) {
+    noteNamesStartSelect.addEventListener("change", () => {
+      if (noteNamesWorking) loadNoteNamesStart(noteNamesStartSelect.value);
+    });
+  }
+  for (const input of noteNamesDirectionInputs) {
+    input.addEventListener("change", () => {
+      if (!input.checked || !noteNamesWorking) return;
+      noteNamesWorking.rtl = input.value === "rtl";
+      renderNoteNamesPreview();
+    });
+  }
+  if (noteNamesEditorApply) {
+    noteNamesEditorApply.addEventListener("click", () => closeNoteNamesEditor({ apply: true }));
+  }
+  // Cancel, Escape and a backdrop click all discard; Apply is the only way to keep edits.
+  if (noteNamesEditorCancel) {
+    noteNamesEditorCancel.addEventListener("click", () => closeNoteNamesEditor({ apply: false }));
+  }
+  if (noteNamesEditor) {
+    noteNamesEditor.addEventListener("pointerdown", event => {
+      noteNamesBackdropPointerDown = event.target === noteNamesEditor;
+    });
+    noteNamesEditor.addEventListener("click", event => {
+      if (event.target === noteNamesEditor && noteNamesBackdropPointerDown) {
+        closeNoteNamesEditor({ apply: false });
+      }
+      noteNamesBackdropPointerDown = false;
+    });
+  }
+  if (noteNamesDeleteBtn) {
+    noteNamesDeleteBtn.addEventListener("click", deleteCustomNoteNames);
+  }
+  for (const input of octaveNumberingInputs) {
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      setOctaveNumbering(input.value);
+    });
+  }
+
   if (needleDirSelect) {
     needleDirSelect.addEventListener("change", () => {
       currentSettings.needleDirection = needleDirSelect.value === "vertical" ? "vertical" : "horizontal";
@@ -13753,9 +15223,11 @@
     resetSettingsBtn.addEventListener("click", () => {
       const preservedUiTheme = normalizeUiThemeSetting(currentSettings.uiTheme);
       const preservedPalette = normalizePalette(currentPalette);
+      const keptNaming = normalizeNoteNamingSettings(currentSettings);
       currentSettings = defaultSettingsWithAttackSpeed();
       currentSettings.uiTheme = preservedUiTheme;
       currentSettings.colorPalette = preservedPalette;
+      Object.assign(currentSettings, keptNaming);
       persistSettings(currentSettings);
       applySettingsToUI(currentSettings);
       recomputeAllCellColorsAndRender();
