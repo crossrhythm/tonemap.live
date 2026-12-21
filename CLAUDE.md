@@ -131,7 +131,7 @@ Cookie: `tm_pro` (HMAC-signed, 365-day max-age). Revalidation against Polar ever
 
 ---
 
-## Feature Parity Matrix (as of 2026-09-17; temperament rows rechecked 2026-10-02; Note Names row added 2026-12-16)
+## Feature Parity Matrix (as of 2026-09-17; temperament rows rechecked 2026-10-02; Note Names row added 2026-12-16; Options layout row added 2026-12-21)
 
 Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioProjects/TonemapTuner`) that ports from the iOS Swift first and the web second — see its own `CLAUDE.md` for its parity. As of 2026-10-05 iOS has full temperament parity for 1.2 (fixture-proven; merged to iOS `main` 2026-10-05, unreleased); Android has none. Check this table before assuming a feature exists in the file you're editing. iOS column verified against `../tonemap-ios` on 2026-09-17 except where marked.
 
@@ -147,6 +147,7 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 | Deactivation flow, `/license-info` | ✗ | ✗ | ✓ | n/a — iOS Pro is the App Store subscription only; Polar key entry removed after App Review 3.1.1 rejection (July 2026), so a web license does not unlock iOS |
 | Railsback stretch, transposition, Note View | ✓ | ✓ | ✓ | ✓ |
 | Note Names (presets, Custom editor, RTL) and Octave numbers | ✓ | ✗ | ✓ | ✗ |
+| Options in four sections (Tuning, Note Names, Display, Microphone), headings above filled boxes; one grouped look for Options, Colors and the Customize editors; Temperament list in Options; Temperament Bar Show / Hide | ✗ (to port) | ✗ | ✓ | ✗ |
 | Release notes / what's new UI | ✓ | ✓ | ✓ | ✓ from 1.2 — opens by itself only after a major update; always in Options → About |
 | Pro upgrade modal | ✓ | ✓ | ✗ (nothing to upsell) | ✓ `ProUpgradeSheet` |
 
@@ -157,6 +158,7 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 **Docs folder:**
 - `docs/temperments.md` — temperament domain reference (data model, reference convention, verified cent tables). Durable; not a task list.
 - `docs/superpowers/specs/2026-12-16-note-names-design.md` — Note Names and Octave numbers spec (presets, settings keys, Custom editor, RTL, fitting). `tests/note-names.test.cjs` is the oracle for the native ports: its preset tables, normalization, octave numbering and rename rules are what iOS and Android must reproduce.
+- `docs/superpowers/specs/2026-12-21-options-layout-design.md` — Options regrouped into four sections, the grouped look shared by Options, Colors and the Customize editors (headings above filled boxes, neutral segmented controls), the Temperament list in Options, the level meter under Mic Gain, and the colour tokens. `tests/options-layout.test.cjs` pins the section and field order the native Settings screens follow.
 - `docs/superpowers/specs/` and `docs/superpowers/plans/` — design specs and implementation plans. May be partially or fully complete; verify against actual files before acting on them.
 - `docs/plans/` — older implementation plans, same caveat.
 - `tests/` — run `node --test tests/*.test.cjs` (~40 s; no npm). `tuning-harness.cjs` regex-extracts the real tuning engine out of a build and runs it in a `vm`; `temperament.test.cjs` and `fixture-parity.test.cjs` run against every build (`TONEMAP_TARGETS=beta.html` to narrow); `pro-gate.test.cjs` proves Hard Mode is locked in `index.html` and unlocked in `beta.html`; `worker.test.cjs` runs `worker/index.js` against a fake Polar and proves the license check behind `/pro` and `/beta-451` only logs someone out when Polar clearly says no (an error page, expired Polar token, 404 or reshaped reply gets the same grace period as an outage); `generate-temperament-vectors.cjs` regenerates `fixtures/temperament-vectors.json`, the parity oracle for the native ports. Regenerate it only after a deliberate engine change, and check the diff.
@@ -166,7 +168,7 @@ Four divergent builds share one lineage, plus an Android port (`~/AndroidStudioP
 ## Common Tasks
 
 ### Adding a new control
-1. Add HTML in the options panel (`right-scroll` section)
+1. Add HTML in the options panel: an `.option-field` inside the right section's `.options-grid` (Tuning, Note Names, Display or Microphone), in the order it should appear, and add it to `tests/options-layout.test.cjs`
 2. Update `updateDebugPanel()` if needed
 3. Add DOM ref near the other `getElementById` calls (search for `getElementById("aRefInput")` — line numbers drift)
 4. Wire event listener in init section
