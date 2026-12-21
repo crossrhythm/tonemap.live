@@ -123,6 +123,22 @@
     --ui-footer-text: rgba(226,232,240,0.85);
     --ui-text-muted-strong: #cbd5e1;
 
+    /* Grouped overlays (Options, Colors, the Customize editors): the card is
+       the page, groups are filled boxes, fields a subtle fill. */
+    --ov-page: #0f1729;
+    --ov-group: #1d283a;
+    --ov-field: #151f31;
+    --ov-well: #151f31;
+    --ov-seg-text: #cbd5e1;
+    --ov-seg-on: #44546e;
+    --ov-seg-on-text: #f8fafc;
+    --ov-seg-on-shadow: 0 1px 2px rgba(0,0,0,0.35);
+    --ov-heading: #94a3b8;
+    --ov-line: rgba(148,163,184,0.16);
+    --ov-info-border: #55657c;
+    --new-badge-text: #fbbf24;
+    --new-badge-bg: rgba(251,191,36,0.14);
+
     --edge-controls-bg: transparent;
     --edge-controls-shadow: none;
   }
@@ -169,6 +185,20 @@
 
     --ui-footer-text: #334155;
     --ui-text-muted-strong: #334155;
+
+    --ov-page: #f1f5f9;
+    --ov-group: #ffffff;
+    --ov-field: #f1f5f9;
+    --ov-well: #eef2f6;
+    --ov-seg-text: #334155;
+    --ov-seg-on: #ffffff;
+    --ov-seg-on-text: #0f172a;
+    --ov-seg-on-shadow: 0 1px 3px rgba(15,23,42,0.18), 0 0 0 0.5px rgba(15,23,42,0.06);
+    --ov-heading: #5b6b80;
+    --ov-line: rgba(100,116,139,0.22);
+    --ov-info-border: #a3afbf;
+    --new-badge-text: #854d0e;
+    --new-badge-bg: rgba(245,158,11,0.16);
 
     --edge-controls-bg: transparent;
     --edge-controls-shadow: none;
@@ -1923,67 +1953,44 @@
     gap: 1.25rem;
   }
 
+  /* ---- Options: four sections, each a heading above a filled box ----
+     Tuning, Note Names, Display, Microphone (spec:
+     docs/superpowers/specs/2026-12-21-options-layout-design.md). Fields sit in
+     document order inside their section's own two-column grid. The look comes
+     from the grouped-overlay rules further down. */
+  .options-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+
   .options-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 1.5625rem;
-    column-gap: 1.5625rem;
+    row-gap: 1.05rem;
+    column-gap: 1.5rem;
+    padding: 1rem 1.1rem 1.15rem;
   }
 
-  .options-section-label {
-    grid-column: 1 / -1;
-    margin: 0;
-    padding: 0.12rem 0 0.18rem;
-    font-size: 0.76rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+  /* The level meter under the Mic Gain slider. */
+  .mic-level-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  #optMicGain .rms-gauge {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .mic-level-caption {
+    font-size: 0.7rem;
     color: var(--text-dim);
-    border-bottom: 1px solid var(--ui-overlay-card-border);
   }
-
-  /* Tightens the space under a section heading. This must list exactly the fields
-     in the FIRST row of each section -- Core Tuning, Visual, Advanced. #optNoteViewStyle
-     used to be here from an older field order; it sits in row 2 of Visual, so the
-     pull-up was shortening a gap between two ordinary rows instead. */
-  .options-grid #optRowsStart,
-  .options-grid #optAccidentals,
-  .options-grid #optAgc,
-  .options-grid #optLevelsMonitorField {
-    margin-top: -0.7rem;
-  }
-
-  .options-grid .option-field {
-    order: 100;
-  }
-
-  #optSectionCore { order: 0; }
-  #optSectionVisual { order: 5; }
-    #optSectionAdvanced { order: 15; }
-
-  #optMode { order: 1; }
-  #optPerformancePitch { order: 2; }
-  #optTransposition { order: 3; }
-  #optStretchTuning { order: 4; }
-
-  #optRowsStart { order: 6; }
-  #optAccidentals { order: 7; }
-  #optNoteNames { order: 8; }
-  #optOctaveNumbers { order: 8; }
-  #optNoteViewStyle { order: 10; }
-  #optNeedleDirection { order: 11; }
-
-  /* Last row of Core Tuning. Same order as Stretch Tuning; equal orders keep
-     document order, and this field comes after Stretch in the markup. */
-  #optShowTemperamentBar { order: 4; }
-
-  #optAgc { order: 16; }
-  #optLevelsMonitorField { order: 17; }
-  #optMicGain { order: 18; }
-  #optNoiseReduction { order: 19; }
-  #optOnsetFilter { order: 20; }
-  #optHistory { order: 21; }
-  #optColorHold { order: 22; }
 
   #optMicGain .mic-adj-wrap,
   #optNoiseReduction .mic-adj-wrap { width: 100%; }
@@ -2234,6 +2241,36 @@
     background: var(--ui-overlay-footer-bg);
   }
 
+  /* Low-key footer buttons: Options' Keyboard / Status / Note Stats and
+     Status's What's New. Smaller than the header actions, never filled. The
+     second selector outranks .overlay-button-stack button's padding. */
+  .overlay-footer-btn,
+  .overlay-button-stack button.overlay-footer-btn {
+    font-size: 0.7rem;
+    padding: 0.2rem 0.6rem;
+  }
+
+  /* "✦ New" after a new setting's label; gone once the setting has been used
+     (NOTE_NAMES_NEW_SEEN_KEY). */
+  .new-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--new-badge-bg);
+    color: var(--new-badge-text);
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-style: italic;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  .new-badge[hidden] {
+    display: none;
+  }
+
   .options-overlay-footer .overlay-button-stack {
     display: flex;
     width: 100%;
@@ -2362,20 +2399,6 @@
     width: 50%;
     max-width: 50%;
     flex: 0 0 50%;
-  }
-
-  /* Microphone Volume Level: full-width meter on its own line, sized to the
-     same height as the On/Off toggle buttons (.theme-mode-label box model). */
-  #optLevelsMonitorField .opt-control { width: 100%; }
-  #optLevelsMonitorField .rms-gauge {
-    width: 100%;
-    max-width: none;
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-  #optLevelsMonitorField .rms-gauge-track {
-    box-sizing: border-box;
-    height: calc(1.1 * clamp(0.62rem, 1.35vw, 0.75rem) + 2 * clamp(0.34rem, 0.95vw, 0.42rem) + 2px);
   }
 
   .bgn-slider-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
@@ -3458,6 +3481,244 @@
     gap: 0.55rem;
   }
 
+  /* ---- Grouped overlays ----
+     Options, Colors and the two Customize editors; Status, Note Stats, What's
+     New and the info popups take the card colors only. Apple's grouped-inset
+     pattern: the card is the page, each group is a filled box with no outline
+     and a quiet heading above it, labels are regular weight, fields are a
+     subtle fill, and the picked segment is a neutral raised pill. Green is
+     kept for the confirm buttons and live feedback. */
+  .ov-grouped {
+    --ui-overlay-scroll-fade-top: var(--ov-page);
+    --ui-overlay-scroll-fade-bottom: var(--ov-page);
+    background: var(--ov-page);
+    backdrop-filter: none;
+  }
+
+  .ov-grouped .options-overlay-header,
+  .ov-grouped .status-overlay-header,
+  .ov-grouped .pro-modal-header {
+    background: var(--ov-page);
+    border-bottom: 1px solid var(--ov-line);
+    backdrop-filter: none;
+  }
+
+  .ov-grouped .options-overlay-footer,
+  .ov-grouped .status-footer {
+    background: var(--ov-page);
+    border-top: 1px solid var(--ov-line);
+  }
+
+  .ov-grouped .options-overlay-body,
+  .ov-grouped .status-overlay-body {
+    padding-top: 1.1rem;
+  }
+
+  .ov-grouped .options-section-title,
+  .ov-group-title {
+    margin: 0 0.25rem 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ov-heading);
+  }
+
+  .ov-grouped .options-grid,
+  .ov-grouped .ov-group-box {
+    background: var(--ov-group);
+    border: 0;
+    border-radius: 0.75rem;
+  }
+
+  .ov-grouped .status-section {
+    background: var(--ov-group);
+    border-color: transparent;
+  }
+
+  /* Labels: regular weight, info button right after the label. */
+  .ov-grouped .opt-label-row {
+    justify-content: flex-start;
+    gap: 0.4rem;
+  }
+
+  /* Source order: label, info button, then any badge. Overrides the
+     order / margin-left: auto that index.html's label rows carry. */
+  .ov-grouped .opt-label-row > * {
+    order: 0;
+    margin-left: 0;
+  }
+
+  .ov-grouped .option-field .opt-label {
+    font-weight: 400;
+    color: var(--text-lite);
+  }
+
+  .ov-grouped .option-field .opt-control,
+  .ov-grouped .option-field .opt-control-slider,
+  .ov-grouped .option-field .opt-hint,
+  .ov-grouped .opt-session-note {
+    padding-left: 0;
+  }
+
+  .ov-grouped .info-btn {
+    position: relative;
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    min-height: 18px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    background: transparent;
+    color: var(--text-dim);
+    border-color: var(--ov-info-border);
+  }
+
+  /* An 18px circle is too small to tap; widen the hit area, not the circle. */
+  .ov-grouped .info-btn::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+
+  /* Segmented controls: a well, with the picked choice a raised neutral pill. */
+  .ov-grouped .theme-mode-wrap {
+    box-sizing: border-box;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid transparent;
+    border-radius: 0.55rem;
+    background: var(--ov-well);
+  }
+
+  .ov-grouped .theme-mode-label {
+    border-color: transparent;
+    border-radius: 0.42rem;
+    color: var(--ov-seg-text);
+    font-weight: 500;
+    /* Tighter sides so three choices (Octave Numbers) fit on a phone. */
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
+  }
+
+  .ov-grouped .theme-mode-label:hover {
+    border-color: transparent;
+    color: var(--text-lite);
+  }
+
+  .ov-grouped .theme-mode-radio:checked + .theme-mode-label {
+    background-color: var(--ov-seg-on);
+    border-color: transparent;
+    color: var(--ov-seg-on-text);
+    font-weight: 600;
+    box-shadow: var(--ov-seg-on-shadow);
+  }
+
+  .ov-grouped .theme-mode-radio:focus-visible + .theme-mode-label {
+    border-color: transparent;
+    color: var(--text-lite);
+    box-shadow: 0 0 0 2px var(--accent-green);
+  }
+
+  /* Fields: a subtle fill, no outline until focused. */
+  .ov-grouped select,
+  .ov-grouped .a-ref-input,
+  .ov-grouped .temperament-custom-btn,
+  .ov-grouped .temp-row input[type="number"],
+  .ov-grouped .note-names-rows input[type="text"] {
+    background-color: var(--ov-field);
+    border-color: transparent;
+  }
+
+  .ov-grouped .temperament-custom-btn {
+    border-radius: 0.5rem;
+    font-weight: 500;
+  }
+
+  .ov-grouped .temperament-custom-btn:hover,
+  .ov-grouped .temperament-custom-btn:focus-visible {
+    border-color: var(--accent-green);
+    outline: none;
+  }
+
+  .ov-grouped .temperament-custom-btn[aria-pressed="true"] {
+    background-color: rgba(34,197,94,0.12);
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+  }
+
+  .ov-grouped select:focus-visible,
+  .ov-grouped .a-ref-input:focus,
+  .ov-grouped .temp-row input[type="number"]:focus,
+  .ov-grouped .note-names-rows input[type="text"]:focus {
+    border-color: var(--accent-green);
+    outline: none;
+  }
+
+  /* Warnings outrank the borderless look (and focus). */
+  .ov-grouped select.alert,
+  .ov-grouped input[type="number"].invalid,
+  .ov-grouped .temp-row input[type="number"]:invalid,
+  .ov-grouped .note-names-rows input[type="text"].is-too-long {
+    border-color: var(--warn-color);
+  }
+
+  /* Pulldowns, the A4 box and Customize... match the segmented controls' height:
+     a choice's line box and padding (.theme-mode-label) plus the well's 2px
+     padding and 1px border on each side. */
+  .ov-grouped select,
+  .ov-grouped .a-ref-input,
+  .ov-grouped .temperament-custom-btn {
+    box-sizing: border-box;
+    min-height: calc(1.1 * clamp(0.62rem, 1.35vw, 0.75rem) + 2 * clamp(0.34rem, 0.95vw, 0.42rem) + 8px);
+  }
+
+  /* Customize editors: the fields, the cents table and the names table are
+     boxes; the explanation and Hz readouts sit on the page between them. */
+  .ov-grouped .temp-editor-load {
+    padding: 1rem 1.1rem 1.15rem;
+    margin-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .ov-grouped .temp-editor-note,
+  .ov-grouped .temp-editor-hz {
+    padding: 0 0.25rem;
+  }
+
+  .ov-grouped .temp-editor-rows,
+  .ov-grouped .note-names-rows {
+    padding: 0.85rem 1.1rem;
+  }
+
+  .ov-grouped .note-names-preview-row {
+    margin-top: 0.75rem;
+    padding: 0.8rem 1.1rem;
+    border-top: 0;
+  }
+
+  .ov-grouped .note-names-delete-btn {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-dim);
+  }
+
+  /* Colors: each panel is a heading above a box. */
+  .palette-grid .ov-group {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .ov-grouped .palette-grid .ov-group-box {
+    padding: 0.9rem 1rem;
+  }
+
+  /* The swatch keeps its own colors; the drop shadow, clipped by the preview's
+     scroll box, showed as a grey strip on the flat box. */
+  .ov-grouped .palette-gradient {
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25);
+  }
+
   @media (max-aspect-ratio: 1/1) {
     body {
       padding-top: max(0.75rem, calc(var(--safe-area-top) + 0.5rem));
@@ -3792,6 +4053,17 @@
     }
     .palette-card .options-overlay-body {
       padding: 0 1rem 1rem;
+    }
+  }
+
+  @media (max-width: 640px) {
+    /* The section boxes add their own padding, so give the panel's back. */
+    .options-overlay-body.scroll-fade-y {
+      padding-left: 0.85rem;
+      padding-right: 0.85rem;
+    }
+    .options-grid {
+      padding: 0.85rem 0.8rem 1rem;
     }
   }
 
@@ -4440,7 +4712,7 @@
 </div>
 
 <div id="optionsOverlay" class="options-overlay" aria-hidden="true">
-      <div class="options-overlay-card" role="dialog" aria-modal="true" aria-labelledby="optionsOverlayTitle">
+      <div class="options-overlay-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="optionsOverlayTitle">
         <div class="options-overlay-header">
           <div class="options-overlay-title" id="optionsOverlayTitle">
             Options
@@ -4448,17 +4720,46 @@
           <div class="options-header-actions">
             <button id="optionsPaletteBtn" class="options-btn overlay-nav-btn overlay-action-btn overlay-action-pill" type="button">Colors</button>
             <button id="resetSettingsBtn" class="reset-btn-secondary overlay-action-btn" type="button">Reset</button>
-            <button id="optionsCloseBtn" class="options-close-btn options-apply-btn overlay-action-btn" type="button" aria-label="Apply and close options overlay">Apply ✕</button>
+            <button id="optionsCloseBtn" class="options-close-btn options-apply-btn overlay-action-btn" type="button" aria-label="Close Options">Done</button>
           </div>
         </div>
     <div class="options-overlay-body scroll-fade-y">
-      <div class="options-grid">
-        <p id="optSectionCore" class="options-section-label">Core Tuning</p>
+      <div class="options-sections">
+      <section class="options-section" id="optSectionTuning" aria-labelledby="optSectionTuningTitle">
+        <h3 class="options-section-title" id="optSectionTuningTitle">Tuning</h3>
+        <div class="options-grid">
+        <div class="option-field" id="optMode">
+          <div class="opt-label-row">
+            <label id="sensitivityLabel" class="opt-label" for="sensitivityModeMedium">Mode</label>
+            <button class="info-btn" type="button" data-info-key="mode" aria-label="Learn about Mode options">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap" role="radiogroup" aria-label="Mode">
+              <div class="theme-mode-item">
+                <input id="sensitivityModeRelaxed" class="theme-mode-radio" type="radio" name="sensitivityMode" value="relaxed" />
+                <label class="theme-mode-label" for="sensitivityModeRelaxed" title="Vocal-friendly, forgiving dead zone and smoothing">Relaxed</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="sensitivityModeMedium" class="theme-mode-radio" type="radio" name="sensitivityMode" value="medium" />
+                <label class="theme-mode-label" for="sensitivityModeMedium" title="Balanced response and dead zone">Medium</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="sensitivityModeHard" class="theme-mode-radio" type="radio" name="sensitivityMode" value="hard" />
+                <label class="theme-mode-label pro-locked-choice" for="sensitivityModeHard" title="Hard Mode is available in Tonemap Pro">Hard <span class="pro-brand">★ Pro</span></label>
+              </div>
+            </div>
+            <select id="sensitivitySelect" class="select-replaced-hidden" aria-hidden="true">
+              <option value="relaxed">Relaxed (Vocal - forgiving)</option>
+              <option value="medium" selected>Medium (medium response)</option>
+              <option value="hard">Hard (small dead zone, fast response)</option>
+            </select>
+          </div>
+        </div>
+
         <div class="option-field" id="optPerformancePitch">
           <div class="opt-label-row">
             <label class="opt-label" for="aRefSelect">Performance Pitch</label>
             <button class="info-btn" type="button" data-info-key="a4" aria-label="Learn about Performance Pitch (A4)">i</button>
-            
           </div>
           <div class="opt-control a-ref-control">
             <div class="a-ref-inline">
@@ -4498,249 +4799,6 @@
           <p class="opt-error" id="aRefError" role="alert" aria-live="polite"></p>
         </div>
 
-        <div class="option-field" id="optMode">
-          <div class="opt-label-row">
-            <label id="sensitivityLabel" class="opt-label" for="sensitivityModeMedium">Mode</label>
-            <button class="info-btn" type="button" data-info-key="mode" aria-label="Learn about Mode options">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap" role="radiogroup" aria-label="Mode">
-              <div class="theme-mode-item">
-                <input id="sensitivityModeRelaxed" class="theme-mode-radio" type="radio" name="sensitivityMode" value="relaxed" />
-                <label class="theme-mode-label" for="sensitivityModeRelaxed" title="Vocal-friendly, forgiving dead zone and smoothing">Relaxed</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="sensitivityModeMedium" class="theme-mode-radio" type="radio" name="sensitivityMode" value="medium" />
-                <label class="theme-mode-label" for="sensitivityModeMedium" title="Balanced response and dead zone">Medium</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="sensitivityModeHard" class="theme-mode-radio" type="radio" name="sensitivityMode" value="hard" />
-                <label class="theme-mode-label pro-locked-choice" for="sensitivityModeHard" title="Hard Mode is available in Tonemap Pro">Hard <span class="pro-brand">★ Pro</span></label>
-              </div>
-            </div>
-            <select id="sensitivitySelect" class="select-replaced-hidden" aria-hidden="true">
-              <option value="relaxed">Relaxed (Vocal - forgiving)</option>
-              <option value="medium" selected>Medium (medium response)</option>
-              <option value="hard">Hard (small dead zone, fast response)</option>
-            </select>
-          </div>
-        </div>
-
-        <p id="optSectionVisual" class="options-section-label">Visual</p>
-        <p id="optSectionAdvanced" class="options-section-label">Advanced</p>
-        <div class="option-field" id="optNoteViewStyle">
-          <div class="opt-label-row">
-            <label class="opt-label" for="noteViewStyleBalloons">Note View Style</label>
-            <button class="info-btn" type="button" data-info-key="noteViewStyle" aria-label="Learn about Note View Style">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Note View Style">
-              <div class="theme-mode-item">
-                <input id="noteViewStyleBalloons" class="theme-mode-radio" type="radio" name="noteViewStyleMode" value="balloons" />
-                <label class="theme-mode-label" for="noteViewStyleBalloons" title="Shows average intonation with one color per note">Balloons</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="noteViewStyleRibbons" class="theme-mode-radio" type="radio" name="noteViewStyleMode" value="ribbons" />
-                <label class="theme-mode-label" for="noteViewStyleRibbons" title="Shows intonation changes over time with colored bands">Ribbons</label>
-              </div>
-            </div>
-            <select id="noteViewStyleSelect" class="select-replaced-hidden" aria-hidden="true">
-              <option value="balloons" title="Shows average intonation with single color">Balloons (average color)</option>
-              <option value="ribbons" title="Shows intonation changes over time with colored bands">Ribbons (intonation over time)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="option-field" id="optAgc">
-          <div class="opt-label-row">
-            <label class="opt-label" for="agcOn">Automatic Gain Control</label>
-            <button class="info-btn" type="button" data-info-key="agc" aria-label="Learn about Automatic Gain Control">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Automatic Gain Control">
-              <div class="theme-mode-item">
-                <input id="agcOn" class="theme-mode-radio" type="radio" name="agcEnabled" value="on" />
-                <label class="theme-mode-label" for="agcOn">On</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="agcOff" class="theme-mode-radio" type="radio" name="agcEnabled" value="off" />
-                <label class="theme-mode-label" for="agcOff">Off</label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="option-field" id="optLevelsMonitorField">
-          <div class="opt-label-row">
-            <label class="opt-label">Microphone Volume Level</label>
-            <button class="info-btn" type="button" data-info-key="micLevel" aria-label="Learn about Microphone Volume Level">i</button>
-          </div>
-          <div id="optLevelsMonitor" class="opt-control">
-            <div class="rms-gauge" aria-hidden="true">
-              <div class="rms-gauge-track">
-                <div id="rmsGaugeFill" class="rms-gauge-fill gray"></div>
-                <div id="rmsGaugeThreshold" class="rms-gauge-threshold"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="option-field" id="optMicGain">
-          <div class="opt-label-row">
-            <label class="opt-label" for="micGain">Mic Gain</label>
-            <button class="info-btn" type="button" data-info-key="micGain" aria-label="Learn about Mic Gain">i</button>
-          </div>
-          <div class="mic-adj-wrap">
-            <input id="micGain" type="range" min="0" max="1" step="0.001" />
-            <span id="micGainValue" class="mic-adj-readout">1.0×</span>
-            <span id="micGainAutoBadge" class="mic-gain-auto-badge" style="display:none;" title="Automatic Gain Control reduced the gain to prevent overload">·auto</span>
-          </div>
-        </div>
-
-        <div class="option-field" id="optNoiseReduction">
-          <div class="opt-label-row">
-            <label class="opt-label" for="volThresh">Noise Reduction</label>
-            <button class="info-btn" type="button" data-info-key="bgNoiseReduction" aria-label="Learn about Background Noise Reduction">i</button>
-          </div>
-          <div class="mic-adj-wrap">
-            <div class="bgn-slider-col">
-              <input id="volThresh" type="range" min="0" max="5" step="1" />
-              <div class="bgn-ticks" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span><span></span>
-              </div>
-            </div>
-            <span id="bgNoiseValue" class="mic-adj-readout bg-noise-readout">None</span>
-          </div>
-        </div>
-
-        <div class="option-field" id="optAccidentals">
-          <div class="opt-label-row">
-            <label class="opt-label" for="accidentalModeSharps">Accidentals</label>
-            <button class="info-btn" type="button" data-info-key="accidentals" aria-label="Learn about Accidentals">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Accidentals">
-              <div class="theme-mode-item">
-                <input id="accidentalModeSharps" class="theme-mode-radio" type="radio" name="accidentalMode" value="sharps" />
-                <label class="theme-mode-label" for="accidentalModeSharps"><span style="font-size:1.125em;font-weight:700;">#</span> (sharps)</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="accidentalModeFlats" class="theme-mode-radio" type="radio" name="accidentalMode" value="flats" />
-                <label class="theme-mode-label" for="accidentalModeFlats"><span style="font-size:1.125em;font-weight:700;">♭</span> (flats)</label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="option-field" id="optNoteNames">
-          <div class="opt-label-row">
-            <label class="opt-label" for="noteNamingSelect">Note Names</label>
-            <button class="info-btn" type="button" data-info-key="noteNames" aria-label="Learn about Note Names">i</button>
-          </div>
-          <div class="opt-control temperament-control">
-            <select id="noteNamingSelect"></select>
-            <button id="noteNamesCustomBtn" class="temperament-custom-btn" type="button"
-                    aria-pressed="false" aria-haspopup="dialog" title="Customize Note Names">Customize&hellip;</button>
-          </div>
-        </div>
-
-        <div class="option-field" id="optOctaveNumbers">
-          <div class="opt-label-row">
-            <label class="opt-label" for="octaveNumberingStandard">Octave numbers</label>
-            <button class="info-btn" type="button" data-info-key="octaveNumbers" aria-label="Learn about Octave numbers">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap" role="radiogroup" aria-label="Octave numbers">
-              <div class="theme-mode-item">
-                <input id="octaveNumberingStandard" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="standard" />
-                <label class="theme-mode-label" for="octaveNumberingStandard">Standard (C4)</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="octaveNumberingFrench" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="french" />
-                <label class="theme-mode-label" for="octaveNumberingFrench">French (Do3)</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="octaveNumberingOff" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="off" />
-                <label class="theme-mode-label" for="octaveNumberingOff">Off</label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="option-field" id="optRowsStart">
-          <div class="opt-label-row">
-            <label class="opt-label" for="rowStartSelect">Rows start with note</label>
-            <button class="info-btn" type="button" data-info-key="rowStart" aria-label="Learn about row start">i</button>
-          </div>
-          <div class="opt-control">
-            <select id="rowStartSelect"></select>
-          </div>
-        </div>
-
-        <div class="option-field" id="optStretchTuning">
-          <div class="opt-label-row">
-            <label class="opt-label" for="stretchSelect">Stretch Tuning</label>
-            <button class="info-btn" type="button" data-info-key="stretch" aria-label="Learn about Stretch Tuning">i</button>
-          </div>
-          <div class="opt-control">
-            <select id="stretchSelect">
-              <option value="none">None</option>
-              <option value="minimal" selected>Minimal (¼ Railsback above A4)</option>
-              <option value="medium">Medium (½ Railsback above A4)</option>
-              <option value="full">Full (Railsback)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="option-field" id="optShowTemperamentBar">
-          <div class="opt-label-row">
-            <label class="opt-label" for="showTemperamentBarOn">Show Temperament Bar</label>
-            <button class="info-btn" type="button" data-info-key="showTemperamentBar" aria-label="Learn about Show Temperament Bar">i</button>
-          </div>
-          <div class="opt-control temperament-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Show Temperament Bar">
-              <div class="theme-mode-item">
-                <input id="showTemperamentBarOn" class="theme-mode-radio" type="radio" name="showTemperamentBarMode" value="on" />
-                <label class="theme-mode-label" for="showTemperamentBarOn">On</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="showTemperamentBarOff" class="theme-mode-radio" type="radio" name="showTemperamentBarMode" value="off" />
-                <label class="theme-mode-label" for="showTemperamentBarOff">Off</label>
-              </div>
-            </div>
-            <!-- The one always-available way into Customize Temperaments; the
-                 banner gear only exists while the bar is showing. -->
-            <button id="temperamentCustomBtn" class="temperament-custom-btn" type="button"
-                    aria-pressed="false" aria-haspopup="dialog" title="Customize Temperaments">Customize&hellip;</button>
-          </div>
-          <p id="showTemperamentBarSessionNote" class="opt-session-note" hidden>
-            Hidden for this session &mdash; it comes back on reload. Select Off to keep it hidden.
-          </p>
-        </div>
-        <div class="option-field" id="optNeedleDirection">
-          <div class="opt-label-row">
-            <label class="opt-label" for="needleDirVertical">Needle Direction</label>
-            <button class="info-btn" type="button" data-info-key="needleDirection" aria-label="Learn about Needle Direction">i</button>
-          </div>
-          <div class="opt-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Needle Direction">
-              <div class="theme-mode-item">
-                <input id="needleDirHorizontal" class="theme-mode-radio" type="radio" name="needleDirectionMode" value="horizontal" />
-                <label class="theme-mode-label" for="needleDirHorizontal">Horizontal</label>
-              </div>
-              <div class="theme-mode-item">
-                <input id="needleDirVertical" class="theme-mode-radio" type="radio" name="needleDirectionMode" value="vertical" />
-                <label class="theme-mode-label" for="needleDirVertical">Vertical</label>
-              </div>
-            </div>
-            <select id="needleDirSelect" class="select-replaced-hidden" aria-hidden="true">
-              <option value="horizontal">Horizontal</option>
-              <option value="vertical" selected>Vertical</option>
-            </select>
-          </div>
-        </div>
-
-
         <div class="option-field" id="optTransposition">
           <div class="opt-label-row">
             <label class="opt-label" for="transpositionSelect">Transposition</label>
@@ -4771,6 +4829,179 @@
               <option value="-9">E♭ (−9) Alto Sax, Baritone Sax, Eb Clarinet</option>
               <option value="-10">D (−10)</option>
               <option value="-11">D♭ (−11)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="option-field" id="optStretchTuning">
+          <div class="opt-label-row">
+            <label class="opt-label" for="stretchSelect">Stretch Tuning</label>
+            <button class="info-btn" type="button" data-info-key="stretch" aria-label="Learn about Stretch Tuning">i</button>
+          </div>
+          <div class="opt-control">
+            <select id="stretchSelect">
+              <option value="none">None</option>
+              <option value="minimal" selected>Minimal (¼ Railsback above A4)</option>
+              <option value="medium">Medium (½ Railsback above A4)</option>
+              <option value="full">Full (Railsback)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="option-field" id="optTemperament">
+          <div class="opt-label-row">
+            <label class="opt-label" for="optionsTemperamentSelect">Temperament</label>
+            <button class="info-btn" type="button" data-info-key="temperament" aria-label="Learn about Temperament">i</button>
+          </div>
+          <div class="opt-control temperament-control">
+            <!-- Filled by rebuildTemperamentSelectOptions, the same list as the bar's. -->
+            <select id="optionsTemperamentSelect"></select>
+            <!-- The one always-available way into Customize Temperaments; the
+                 banner gear only exists while the bar is showing. -->
+            <button id="temperamentCustomBtn" class="temperament-custom-btn" type="button"
+                    aria-pressed="false" aria-haspopup="dialog" title="Customize Temperaments">Customize&hellip;</button>
+          </div>
+        </div>
+
+        <div class="option-field" id="optShowTemperamentBar">
+          <div class="opt-label-row">
+            <label class="opt-label" for="showTemperamentBarOn">Temperament Bar</label>
+            <button class="info-btn" type="button" data-info-key="showTemperamentBar" aria-label="Learn about Temperament Bar">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Temperament Bar">
+              <div class="theme-mode-item">
+                <input id="showTemperamentBarOn" class="theme-mode-radio" type="radio" name="showTemperamentBarMode" value="on" />
+                <label class="theme-mode-label" for="showTemperamentBarOn">Show</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="showTemperamentBarOff" class="theme-mode-radio" type="radio" name="showTemperamentBarMode" value="off" />
+                <label class="theme-mode-label" for="showTemperamentBarOff">Hide</label>
+              </div>
+            </div>
+          </div>
+          <p id="showTemperamentBarSessionNote" class="opt-session-note" hidden>
+            Hidden for this session &mdash; it comes back on reload. Select Hide to keep it hidden.
+          </p>
+        </div>
+        </div>
+      </section>
+
+      <section class="options-section" id="optSectionNames" aria-labelledby="optSectionNamesTitle">
+        <h3 class="options-section-title" id="optSectionNamesTitle">Note Names</h3>
+        <div class="options-grid">
+        <div class="option-field" id="optRowsStart">
+          <div class="opt-label-row">
+            <label class="opt-label" for="rowStartSelect">Rows Start With</label>
+            <button class="info-btn" type="button" data-info-key="rowStart" aria-label="Learn about row start">i</button>
+          </div>
+          <div class="opt-control">
+            <select id="rowStartSelect"></select>
+          </div>
+        </div>
+
+        <div class="option-field" id="optAccidentals">
+          <div class="opt-label-row">
+            <label class="opt-label" for="accidentalModeSharps">Accidentals</label>
+            <button class="info-btn" type="button" data-info-key="accidentals" aria-label="Learn about Accidentals">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Accidentals">
+              <div class="theme-mode-item">
+                <input id="accidentalModeSharps" class="theme-mode-radio" type="radio" name="accidentalMode" value="sharps" />
+                <label class="theme-mode-label" for="accidentalModeSharps"><span style="font-size:1.125em;font-weight:700;">#</span> (Sharps)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="accidentalModeFlats" class="theme-mode-radio" type="radio" name="accidentalMode" value="flats" />
+                <label class="theme-mode-label" for="accidentalModeFlats"><span style="font-size:1.125em;font-weight:700;">♭</span> (Flats)</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="option-field" id="optNoteNames">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteNamingSelect">Note Names</label>
+            <button class="info-btn" type="button" data-info-key="noteNames" aria-label="Learn about Note Names">i</button>
+            <span id="noteNamesNewBadge" class="new-badge"><span aria-hidden="true">✦</span> New!</span>
+          </div>
+          <div class="opt-control temperament-control">
+            <select id="noteNamingSelect"></select>
+            <button id="noteNamesCustomBtn" class="temperament-custom-btn" type="button"
+                    aria-pressed="false" aria-haspopup="dialog" title="Customize Note Names">Customize&hellip;</button>
+          </div>
+        </div>
+
+        <div class="option-field" id="optOctaveNumbers">
+          <div class="opt-label-row">
+            <label class="opt-label" for="octaveNumberingStandard">Octave Numbers</label>
+            <button class="info-btn" type="button" data-info-key="octaveNumbers" aria-label="Learn about Octave Numbers">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap" role="radiogroup" aria-label="Octave Numbers">
+              <div class="theme-mode-item">
+                <input id="octaveNumberingStandard" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="standard" />
+                <label class="theme-mode-label" for="octaveNumberingStandard">Standard (C4)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="octaveNumberingFrench" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="french" />
+                <label class="theme-mode-label" for="octaveNumberingFrench">French (Do3)</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="octaveNumberingOff" class="theme-mode-radio" type="radio" name="octaveNumberingMode" value="off" />
+                <label class="theme-mode-label" for="octaveNumberingOff">Off</label>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <section class="options-section" id="optSectionDisplay" aria-labelledby="optSectionDisplayTitle">
+        <h3 class="options-section-title" id="optSectionDisplayTitle">Display</h3>
+        <div class="options-grid">
+        <div class="option-field" id="optNoteViewStyle">
+          <div class="opt-label-row">
+            <label class="opt-label" for="noteViewStyleBalloons">Note View Style</label>
+            <button class="info-btn" type="button" data-info-key="noteViewStyle" aria-label="Learn about Note View Style">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Note View Style">
+              <div class="theme-mode-item">
+                <input id="noteViewStyleBalloons" class="theme-mode-radio" type="radio" name="noteViewStyleMode" value="balloons" />
+                <label class="theme-mode-label" for="noteViewStyleBalloons" title="Shows average intonation with one color per note">Balloons</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="noteViewStyleRibbons" class="theme-mode-radio" type="radio" name="noteViewStyleMode" value="ribbons" />
+                <label class="theme-mode-label" for="noteViewStyleRibbons" title="Shows intonation changes over time with colored bands">Ribbons</label>
+              </div>
+            </div>
+            <select id="noteViewStyleSelect" class="select-replaced-hidden" aria-hidden="true">
+              <option value="balloons" title="Shows average intonation with single color">Balloons (average color)</option>
+              <option value="ribbons" title="Shows intonation changes over time with colored bands">Ribbons (intonation over time)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="option-field" id="optNeedleDirection">
+          <div class="opt-label-row">
+            <label class="opt-label" for="needleDirVertical">Needle Direction</label>
+            <button class="info-btn" type="button" data-info-key="needleDirection" aria-label="Learn about Needle Direction">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Needle Direction">
+              <div class="theme-mode-item">
+                <input id="needleDirHorizontal" class="theme-mode-radio" type="radio" name="needleDirectionMode" value="horizontal" />
+                <label class="theme-mode-label" for="needleDirHorizontal">Horizontal</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="needleDirVertical" class="theme-mode-radio" type="radio" name="needleDirectionMode" value="vertical" />
+                <label class="theme-mode-label" for="needleDirVertical">Vertical</label>
+              </div>
+            </div>
+            <select id="needleDirSelect" class="select-replaced-hidden" aria-hidden="true">
+              <option value="horizontal">Horizontal</option>
+              <option value="vertical" selected>Vertical</option>
             </select>
           </div>
         </div>
@@ -4808,10 +5039,73 @@
             </select>
           </div>
         </div>
+        </div>
+      </section>
+
+      <section class="options-section" id="optSectionMic" aria-labelledby="optSectionMicTitle">
+        <h3 class="options-section-title" id="optSectionMicTitle">Microphone</h3>
+        <div class="options-grid">
+        <div class="option-field" id="optAgc">
+          <div class="opt-label-row">
+            <label class="opt-label" for="agcOn">Automatic Gain Control</label>
+            <button class="info-btn" type="button" data-info-key="agc" aria-label="Learn about Automatic Gain Control">i</button>
+          </div>
+          <div class="opt-control">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Automatic Gain Control">
+              <div class="theme-mode-item">
+                <input id="agcOn" class="theme-mode-radio" type="radio" name="agcEnabled" value="on" />
+                <label class="theme-mode-label" for="agcOn">On</label>
+              </div>
+              <div class="theme-mode-item">
+                <input id="agcOff" class="theme-mode-radio" type="radio" name="agcEnabled" value="off" />
+                <label class="theme-mode-label" for="agcOff">Off</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="option-field" id="optMicGain">
+          <div class="opt-label-row">
+            <label class="opt-label" for="micGain">Mic Gain</label>
+            <button class="info-btn" type="button" data-info-key="micGain" aria-label="Learn about Mic Gain">i</button>
+          </div>
+          <div class="mic-adj-wrap">
+            <input id="micGain" type="range" min="0" max="1" step="0.001" />
+            <span id="micGainValue" class="mic-adj-readout">1.0×</span>
+            <span id="micGainAutoBadge" class="mic-gain-auto-badge" style="display:none;" title="Automatic Gain Control reduced the gain to prevent overload">·auto</span>
+          </div>
+          <!-- Live input level. The white tick is the Noise Reduction cutoff. -->
+          <div class="mic-level-row">
+            <div id="optLevelsMonitor" class="rms-gauge" aria-hidden="true">
+              <div class="rms-gauge-track">
+                <div id="rmsGaugeFill" class="rms-gauge-fill gray"></div>
+                <div id="rmsGaugeThreshold" class="rms-gauge-threshold"></div>
+              </div>
+            </div>
+            <span class="mic-level-caption">Level</span>
+            <button class="info-btn" type="button" data-info-key="micLevel" aria-label="Learn about the microphone level meter">i</button>
+          </div>
+        </div>
+
+        <div class="option-field" id="optNoiseReduction">
+          <div class="opt-label-row">
+            <label class="opt-label" for="volThresh">Noise Reduction</label>
+            <button class="info-btn" type="button" data-info-key="bgNoiseReduction" aria-label="Learn about Background Noise Reduction">i</button>
+          </div>
+          <div class="mic-adj-wrap">
+            <div class="bgn-slider-col">
+              <input id="volThresh" type="range" min="0" max="5" step="1" />
+              <div class="bgn-ticks" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+            </div>
+            <span id="bgNoiseValue" class="mic-adj-readout bg-noise-readout">None</span>
+          </div>
+        </div>
 
         <div class="option-field" id="optOnsetFilter">
           <div class="opt-label-row">
-            <label class="opt-label" for="attackSpeedSlider">Onset Filter (Pitch Stabilization)</label>
+            <label class="opt-label" for="attackSpeedSlider">Onset Filter</label>
             <button class="info-btn" type="button" data-info-key="attackSpeed" aria-label="Learn about Onset Filter (Pitch Stabilization)">i</button>
           </div>
           <div class="opt-control opt-control-slider">
@@ -4823,14 +5117,15 @@
             </div>
           </div>
         </div>
-
+        </div>
+      </section>
       </div>
     </div>
       <div class="options-overlay-footer">
         <div class="overlay-button-stack">
-          <button id="keyboardShortcutsBtn" class="status-btn" type="button" data-info-key="keyboardShortcuts">Keyboard</button>
-          <button id="statusToggleBtn" class="status-btn" type="button">Status</button>
-          <button id="noteStatsToggleBtn" class="status-btn" type="button">Note Stats</button>
+          <button id="keyboardShortcutsBtn" class="status-btn overlay-footer-btn" type="button" data-info-key="keyboardShortcuts">Keyboard</button>
+          <button id="statusToggleBtn" class="status-btn overlay-footer-btn" type="button">Status</button>
+          <button id="noteStatsToggleBtn" class="status-btn overlay-footer-btn" type="button">Note Stats</button>
         </div>
       </div>
     </div>
@@ -4838,7 +5133,7 @@
 </div>
 
 <div id="optionInfoOverlay" class="option-info-overlay" aria-hidden="true">
-  <div class="option-info-card" role="dialog" aria-modal="true" aria-labelledby="optionInfoTitle">
+  <div class="option-info-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="optionInfoTitle">
     <div class="option-info-header">
       <div class="option-info-title" id="optionInfoTitle"></div>
       <button id="optionInfoCloseBtn" class="options-close-btn info-close-btn" type="button" aria-label="Close option info">Close ✕</button>
@@ -4851,7 +5146,7 @@
 </div>
 
 <div id="statusOverlay" class="status-overlay" aria-hidden="true">
-  <div class="status-overlay-card" role="dialog" aria-modal="true" aria-labelledby="statusOverlayTitle">
+  <div class="status-overlay-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="statusOverlayTitle">
     <div class="status-overlay-header">
       <div class="status-overlay-title">
         <span id="statusOverlayTitle">Status</span>
@@ -4970,13 +5265,13 @@
     <div class="status-footer">
       <span class="status-footer-brand">Tonemap.Live</span>
       <span class="status-footer-state">Status OK</span>
-      <button id="whatsNewReopenBtn" class="status-btn" type="button" style="font-size:0.7rem;padding:0.2rem 0.6rem;">What's New</button>
+      <button id="whatsNewReopenBtn" class="status-btn overlay-footer-btn" type="button">What's New</button>
     </div>
   </div>
 </div>
 
 <div id="noteStatsOverlay" class="status-overlay" aria-hidden="true">
-  <div class="status-overlay-card" role="dialog" aria-modal="true" aria-labelledby="noteStatsOverlayTitle">
+  <div class="status-overlay-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="noteStatsOverlayTitle">
     <div class="status-overlay-header">
       <div class="status-overlay-title">
         <span id="noteStatsOverlayTitle">Note Stats</span>
@@ -5001,7 +5296,7 @@
 </div>
 
 <div id="whatsNewOverlay" class="status-overlay" aria-hidden="true">
-  <div class="status-overlay-card" role="dialog" aria-modal="true" aria-labelledby="whatsNewOverlayTitle">
+  <div class="status-overlay-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="whatsNewOverlayTitle">
     <div class="status-overlay-header">
       <div class="status-overlay-title">
         <span id="whatsNewOverlayTitle">What's New</span>
@@ -5014,23 +5309,24 @@
 </div>
 
 <div id="paletteOverlay" class="options-overlay" aria-hidden="true">
-  <div class="options-overlay-card palette-card" role="dialog" aria-modal="true" aria-labelledby="paletteOverlayTitle">
+  <div class="options-overlay-card palette-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="paletteOverlayTitle">
     <div class="options-overlay-header">
       <div class="options-overlay-title" id="paletteOverlayTitle">Colors</div>
       <div class="options-header-actions">
         <button id="paletteToOptionsBtn" class="status-btn overlay-nav-btn overlay-action-btn overlay-action-pill" type="button">Options</button>
         <button id="paletteResetBtn" class="reset-btn-secondary overlay-action-btn" type="button">Reset</button>
-        <button id="paletteCloseBtn" class="options-close-btn options-apply-btn overlay-action-btn" type="button" aria-label="Apply and close color picker overlay">Apply ✕</button>
+        <button id="paletteCloseBtn" class="options-close-btn options-apply-btn overlay-action-btn" type="button">Apply</button>
+        <!-- After Apply in the source: the row runs right to left, so Cancel sits just left of Apply. -->
+        <button id="paletteCancelBtn" class="overlay-action-btn" type="button">Cancel</button>
       </div>
     </div>
     <div class="options-overlay-body">
       <div class="palette-grid">
-        <div class="option-field palette-theme-panel">
-          <div class="opt-label-row">
-            <label class="opt-label" for="themeModeSystem">UI Theme</label>
-          </div>
+        <section class="ov-group" aria-labelledby="paletteThemeTitle">
+        <h3 class="ov-group-title" id="paletteThemeTitle">Interface Theme</h3>
+        <div class="option-field palette-theme-panel ov-group-box">
           <div class="opt-control">
-            <div class="theme-mode-wrap" role="radiogroup" aria-label="UI theme mode">
+            <div class="theme-mode-wrap" role="radiogroup" aria-labelledby="paletteThemeTitle">
               <div class="theme-mode-item">
                 <input id="themeModeLight" class="theme-mode-radio" type="radio" name="themeMode" value="light" />
                 <label class="theme-mode-label" for="themeModeLight">Light</label>
@@ -5047,10 +5343,10 @@
           </div>
           <p class="palette-theme-hint">Changes the app interface theme. Intonation colors are controlled separately.</p>
         </div>
-        <div class="option-field palette-chooser-panel">
-          <div class="opt-label-row">
-            <label class="opt-label">Intonation Color Chooser</label>
-          </div>
+        </section>
+        <section class="ov-group" aria-labelledby="paletteColorsTitle">
+        <h3 class="ov-group-title" id="paletteColorsTitle">Intonation Colors</h3>
+        <div class="option-field palette-chooser-panel ov-group-box">
           <div class="palette-layout">
           <div class="palette-preview" id="palettePreview">
           <div class="palette-gradient" id="paletteGradientBox">
@@ -5076,6 +5372,7 @@
         </div>
           </div>
         </div>
+        </section>
       </div>
       <input id="paletteSharpInput" class="palette-color-input" type="color" aria-label="Pick sharp color">
       <input id="paletteCenterInput" class="palette-color-input" type="color" aria-label="Pick center color">
@@ -5085,7 +5382,7 @@
 </div>
 
 <div id="temperamentEditor" class="pro-modal-overlay" aria-hidden="true">
-  <div class="pro-modal-card temp-editor-card" role="dialog" aria-modal="true" aria-labelledby="tempEditorTitle">
+  <div class="pro-modal-card temp-editor-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="tempEditorTitle">
     <div class="pro-modal-header">
       <span id="tempEditorTitle">Customize Temperaments</span>
       <div class="temp-editor-actions">
@@ -5096,7 +5393,7 @@
     <div class="pro-modal-body scroll-fade-y">
       <!-- Same field anatomy as the Options overlay (.option-field: label row with
            its (i) on the right, full-width control below), two per row. -->
-      <div class="temp-editor-load">
+      <div class="temp-editor-load ov-group-box">
         <div class="option-field">
           <div class="opt-label-row">
             <label class="opt-label" for="tempEditorLoadSelect">Temperament</label>
@@ -5156,7 +5453,7 @@
         before stretch; every other note follows the temperament offsets.
       </p>
       <dl class="temp-editor-hz" id="tempEditorHz" aria-live="polite"></dl>
-      <div id="tempEditorRows" class="temp-editor-rows"></div>
+      <div id="tempEditorRows" class="temp-editor-rows ov-group-box"></div>
       <p id="tempEditorHint" class="temp-editor-hint" role="status" aria-live="polite"></p>
     </div>
 
@@ -5188,7 +5485,7 @@
 <!-- Customize Note Names: same card anatomy as Customize Temperaments. Nothing
      here takes effect until Apply; Cancel, Escape and the backdrop discard. -->
 <div id="noteNamesEditor" class="pro-modal-overlay" aria-hidden="true">
-  <div class="pro-modal-card temp-editor-card" role="dialog" aria-modal="true" aria-labelledby="noteNamesEditorTitle">
+  <div class="pro-modal-card temp-editor-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="noteNamesEditorTitle">
     <div class="pro-modal-header">
       <span id="noteNamesEditorTitle">Customize Note Names</span>
       <div class="temp-editor-actions">
@@ -5197,26 +5494,26 @@
       </div>
     </div>
     <div class="pro-modal-body scroll-fade-y">
-      <div class="temp-editor-load">
+      <div class="temp-editor-load ov-group-box">
         <div class="option-field">
           <div class="opt-label-row">
-            <label class="opt-label" for="noteNamesStartSelect">Start from</label>
+            <label class="opt-label" for="noteNamesStartSelect">Start From</label>
           </div>
           <div class="opt-control"><select id="noteNamesStartSelect"></select></div>
         </div>
         <div class="option-field">
           <div class="opt-label-row">
-            <label class="opt-label" for="noteNamesDirLtr">Direction</label>
+            <label class="opt-label" for="noteNamesDirLtr">Text Direction</label>
           </div>
           <div class="opt-control">
-            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Direction">
+            <div class="theme-mode-wrap two-up" role="radiogroup" aria-label="Text Direction">
               <div class="theme-mode-item">
                 <input id="noteNamesDirLtr" class="theme-mode-radio" type="radio" name="noteNamesDirection" value="ltr" />
-                <label class="theme-mode-label" for="noteNamesDirLtr" title="Left to right">LTR</label>
+                <label class="theme-mode-label" for="noteNamesDirLtr">Left to right <span aria-hidden="true">→</span></label>
               </div>
               <div class="theme-mode-item">
                 <input id="noteNamesDirRtl" class="theme-mode-radio" type="radio" name="noteNamesDirection" value="rtl" />
-                <label class="theme-mode-label" for="noteNamesDirRtl" title="Right to left (Hebrew)">RTL</label>
+                <label class="theme-mode-label" for="noteNamesDirRtl" title="Right to left (Hebrew)"><span aria-hidden="true">←</span> Right to left</label>
               </div>
             </div>
           </div>
@@ -5228,12 +5525,12 @@
         box shows the English name.
       </p>
       <!-- 12 rows (C to B), built once by buildNoteNamesEditorRows(). -->
-      <div id="noteNamesEditorRows" class="note-names-rows">
+      <div id="noteNamesEditorRows" class="note-names-rows ov-group-box">
         <span class="note-names-col-head" aria-hidden="true"></span>
         <span class="note-names-col-head">Sharp spelling</span>
         <span class="note-names-col-head">Flat spelling</span>
       </div>
-      <div class="note-names-preview-row">
+      <div class="note-names-preview-row ov-group-box">
         <span class="note-names-preview-label">Preview</span>
         <div id="noteNamesPreview" class="note-names-preview" aria-live="polite"></div>
       </div>
@@ -5334,6 +5631,7 @@
   const temperamentBanner = document.getElementById("temperamentBanner");
   const temperamentBannerPill = temperamentBanner?.querySelector(".temperament-banner-pill") || null;
   const bannerTemperamentSelect = document.getElementById("bannerTemperamentSelect");
+  const optionsTemperamentSelect = document.getElementById("optionsTemperamentSelect");
   const bannerPitchCenterSelect = document.getElementById("bannerPitchCenterSelect");
   const bannerPitchCenterLabel = document.getElementById("bannerPitchCenterLabel");
   const bannerCustomGearBtn = document.getElementById("bannerCustomGearBtn");
@@ -5414,6 +5712,7 @@
   const edgeKey        = document.getElementById("edgeKey");
   const paletteOverlay = document.getElementById("paletteOverlay");
   const paletteCloseBtn = document.getElementById("paletteCloseBtn");
+  const paletteCancelBtn = document.getElementById("paletteCancelBtn");
   const paletteResetBtn = document.getElementById("paletteResetBtn");
   const paletteSharpBtn = document.getElementById("paletteSharpBtn");
   const paletteCenterBtn = document.getElementById("paletteCenterBtn");
@@ -5434,6 +5733,7 @@
   const accidentalModeInputs = Array.from(document.querySelectorAll('input[name="accidentalMode"]'));
   const noteNamingSelect = document.getElementById("noteNamingSelect");
   const noteNamesCustomBtn = document.getElementById("noteNamesCustomBtn");
+  const noteNamesNewBadge = document.getElementById("noteNamesNewBadge");
   const noteNamesEditor = document.getElementById("noteNamesEditor");
   const noteNamesEditorApply = document.getElementById("noteNamesEditorApply");
   const noteNamesEditorCancel = document.getElementById("noteNamesEditorCancel");
@@ -5988,6 +6288,8 @@
    * WHAT'S NEW OVERLAY
    *************/
   const WHATS_NEW_SEEN_KEY = "tonemap_whatsNewSeen";
+  // Set the first time Note Names is used; hides its "New" badge in Options.
+  const NOTE_NAMES_NEW_SEEN_KEY = "tonemap_noteNamesNewSeen";
 
   // Add one object per release. Keep only the latest 1-2 releases here;
   // full history lives in GitHub Releases.
@@ -5998,8 +6300,22 @@
         {
           title: "New Features",
           items: [
-            "Note Names: show notes as Do Re Mi (fixed Do), German (H/B), Cyrillic, Hebrew, Japanese ドレミ or Korean 도레미, or type your own with Customize Note Names. Find it in Options → Visual.",
+            "Note Names: show notes as Do Re Mi (fixed Do), German (H/B), Cyrillic, Hebrew, Japanese ドレミ or Korean 도레미, or type your own with Customize Note Names. Find it in Options → Note Names.",
             "Octave numbers: Standard (C4), French (Do3, where 440 Hz is La3), or Off."
+          ]
+        },
+        {
+          title: "Interface",
+          items: [
+            "Options is now grouped into Tuning, Note Names, Display and Microphone. Temperament (with Customize\u2026) is now in Tuning, and the level meter sits under Mic Gain.",
+            "A calmer look for Options, Colors and the Customize dialogs, in both light and dark themes.",
+            "Temperament Bar is now a Show / Hide choice, and Colors has a Cancel button."
+          ]
+        },
+        {
+          title: "Bug Fixes",
+          items: [
+            "Hiding the temperament bar with \u00d7 under Equal temperament now keeps it hidden after a reload."
           ]
         }
       ],
@@ -7721,7 +8037,7 @@
       ]
     },
     octaveNumbers: {
-      title: "Octave numbers",
+      title: "Octave Numbers",
       summary: "Chooses how the octave number after a note is counted, or hides it.",
       detail: [
         "• Standard: middle C is C4 and 440 Hz is A4.",
@@ -7730,7 +8046,7 @@
       ]
     },
     rowStart: {
-      title: "Rows start with note",
+      title: "Rows Start With",
       summary: "Changes the note that starts each row.",
       detail: "Align rows with open strings, valve patterns, or scale degrees to match your preferences."
     },
@@ -7746,12 +8062,12 @@
       ]
     },
     showTemperamentBar: {
-      title: "Show Temperament Bar",
+      title: "Temperament Bar",
       summary: "Shows a bar over the grid with quick Temperament and Pitch Center controls, plus a shortcut to Customize Temperaments.",
       detail: [
-        "Off by default; turns on automatically the first time you pick a temperament other than Equal, from here or from the bar itself.",
-        "Under Equal, the bar's own (\u00d7) turns this setting Off: the bar stays hidden, even after a reload, until you pick another temperament.",
-        "Under any other temperament, the (\u00d7) hides it for this session only, so it can remind you which temperament is active \u2014 it comes back next time you reload or pick a new temperament. This setting then reads Off, with a note saying so; select Off yourself to stop it reappearing altogether.",
+        "Hidden by default; it shows itself the first time you pick a temperament other than Equal, from Options or from the bar itself.",
+        "Under Equal, the bar's own (\u00d7) sets this to Hide: the bar stays hidden, even after a reload, until you pick another temperament.",
+        "Under any other temperament, the (\u00d7) hides it for this session only, so it can remind you which temperament is active \u2014 it comes back next time you reload or pick a new temperament. This setting then reads Hide, with a note saying so; select Hide yourself to stop it reappearing altogether.",
         "Once shown, the bar stays available even if you switch back to Equal, so you can flip between temperaments without reopening Options."
       ]
     },
@@ -7842,8 +8158,8 @@
       ]
     },
     micLevel: {
-      title: "Microphone Volume Level",
-      summary: "Live peak-level meter for your microphone input.",
+      title: "Microphone Level",
+      summary: "Live peak-level meter for your microphone input, under the Mic Gain slider.",
       detail: [
         "Shows the peak signal level in real time — the same value that drives Automatic Gain Control.",
         "• Green: healthy signal. Keep it here for accurate pitch tracking.",
@@ -7857,7 +8173,7 @@
       detail: [
         "• None: tuner reacts to any detected pitch.",
         "• Minimal / Low / Medium / High / Very High: progressively ignore quieter sounds (2.5% / 5% / 10% / 25% / 50% of full scale).",
-        "The white tick on the levels monitor shows where the current cutoff sits.",
+        "The white tick on the level meter (under Mic Gain) shows where the current cutoff sits.",
         "Below the cutoff the bar is gray; above it, green (normal) → yellow (hot) → red (peaking)."
       ]
     },
@@ -10021,7 +10337,7 @@
 
   function rebuildTemperamentSelectOptions() {
     const prev = currentSettings?.temperament || "equal";
-    for (const select of [bannerTemperamentSelect]) {
+    for (const select of [bannerTemperamentSelect, optionsTemperamentSelect]) {
       if (!select) continue;
       select.innerHTML = "";
       TEMPERAMENTS.forEach(t => {
@@ -10145,6 +10461,9 @@
     const activeId = currentSettings?.temperament || "equal";
     if (bannerTemperamentSelect) {
       bannerTemperamentSelect.value = activeId;
+    }
+    if (optionsTemperamentSelect) {
+      optionsTemperamentSelect.value = activeId;
     }
     // The editor's own copy of the list. The main control is behind a blurred
     // veil while the editor is open, so this is the only readable confirmation
@@ -13763,6 +14082,13 @@
     });
   }
 
+  // Same as Escape and the backdrop: drop the pending colors and theme.
+  if (paletteCancelBtn) {
+    paletteCancelBtn.addEventListener("click", () => {
+      closePaletteOverlay({ apply: false });
+    });
+  }
+
   if (paletteResetBtn) {
     paletteResetBtn.addEventListener("click", () => {
       currentPalette = normalizePalette(DEFAULT_PALETTE);
@@ -14623,11 +14949,13 @@
     });
   }
 
-  if (bannerTemperamentSelect) {
-    // Unlike the Options pulldown, picking Custom here just activates whatever
-    // table is already saved -- the gear icon beside it is the way into the editor.
-    bannerTemperamentSelect.addEventListener("change", () => {
-      currentSettings.temperament = bannerTemperamentSelect.value;
+  // The bar's list and the Options list behave alike: picking Custom just
+  // activates whatever table is already saved. The way into the editor is the
+  // gear beside the bar's list, or Customize... beside the Options one.
+  for (const select of [bannerTemperamentSelect, optionsTemperamentSelect]) {
+    if (!select) continue;
+    select.addEventListener("change", () => {
+      currentSettings.temperament = select.value;
       persistSettings(currentSettings);
       refreshAfterTuningChange();
     });
@@ -14798,8 +15126,18 @@
     });
   }
 
+  // The badge goes for good once Note Names has been used: the list or Customize.
+  function markNoteNamesNewSeen() {
+    if (noteNamesNewBadge) noteNamesNewBadge.hidden = true;
+    try { localStorage.setItem(NOTE_NAMES_NEW_SEEN_KEY, "1"); } catch (_) {}
+  }
+  try {
+    if (noteNamesNewBadge && localStorage.getItem(NOTE_NAMES_NEW_SEEN_KEY)) noteNamesNewBadge.hidden = true;
+  } catch (_) {}
+
   if (noteNamingSelect) {
     noteNamingSelect.addEventListener("change", () => {
+      markNoteNamesNewSeen();
       const value = noteNamingSelect.value;
       if (value === NOTE_NAMING_CUSTOM_ID && !currentSettings.customNoteNames) {
         // The editor decides whether Custom sticks; keep showing the previous naming until it does.
@@ -14812,7 +15150,10 @@
     });
   }
   if (noteNamesCustomBtn) {
-    noteNamesCustomBtn.addEventListener("click", () => openNoteNamesEditor());
+    noteNamesCustomBtn.addEventListener("click", () => {
+      markNoteNamesNewSeen();
+      openNoteNamesEditor();
+    });
   }
 
   if (noteNamesEditorRows) {

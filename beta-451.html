@@ -3749,6 +3749,13 @@
     gap: 0.4rem;
   }
 
+  /* Source order: label, info button, then any badge. Overrides the
+     order / margin-left: auto that index.html's label rows carry. */
+  .ov-grouped .opt-label-row > * {
+    order: 0;
+    margin-left: 0;
+  }
+
   .ov-grouped .option-field .opt-label {
     font-weight: 400;
     color: var(--text-lite);
@@ -5151,8 +5158,8 @@
         <div class="option-field" id="optNoteNames">
           <div class="opt-label-row">
             <label class="opt-label" for="noteNamingSelect">Note Names</label>
-            <span id="noteNamesNewBadge" class="new-badge"><span aria-hidden="true">✦</span> New</span>
             <button class="info-btn" type="button" data-info-key="noteNames" aria-label="Learn about Note Names">i</button>
+            <span id="noteNamesNewBadge" class="new-badge"><span aria-hidden="true">✦</span> New!</span>
           </div>
           <div class="opt-control temperament-control">
             <select id="noteNamingSelect"></select>

@@ -1,6 +1,6 @@
 # Options layout: four sections, and one grouped look for the overlays
 
-Date: 2026-12-21. Status: built in `beta-451.html`; `index.html`, iOS and Android to follow.
+Date: 2026-12-21. Status: built in `beta-451.html` and ported to `index.html` (Hard keeps its ★ Pro gate); iOS and Android to follow.
 Mockup: "Tonemap Options redesign mockup" canvas, page "HIG-guided" (dark and light,
 no footnotes). The earlier pages (header bands, boxed sections) are the rejected rounds.
 Oracle: `tests/options-layout.test.cjs` (sections, field order, labels, ids, the
@@ -87,11 +87,11 @@ Interface Guidelines for grouped lists:
   names is a quiet text button.
 - Footer buttons (Keyboard, Status, Note Stats) are small outlined pills, the same as
   What's New in the Status footer (`.overlay-footer-btn`).
-- **New badge:** a gold, italic "✦ New" pill after the Note Names label (dark
+- **New badge:** a gold, italic "✦ New!" pill after the Note Names info button (dark
   `#fbbf24` on `rgba(251,191,36,0.14)`; light `#854d0e` on `rgba(245,158,11,0.16)`).
   It goes for good the first time the Note Names list or its Customize… is used
   (`localStorage` key `tonemap_noteNamesNewSeen`). The ✦ is hidden from screen
-  readers; "New" is read after the label.
+  readers; "New!" is read after the info button.
 
 Colour tokens (CSS variables in `beta-451.html`):
 
@@ -117,9 +117,10 @@ On iOS and Android, use the platform's own grouped list (SwiftUI `Form` /
 
 ## Porting notes
 
-- **`index.html`:** port by hand as usual, the sections and the grouped look together.
-  The free build's Mode keeps its Hard ★ Pro gate; nothing else here is gated. Its
-  Pro upgrade modal is not part of the grouped look.
+- **`index.html`:** ported 2026-12-21, the sections and the grouped look together. The
+  free build's Mode keeps its Hard ★ Pro gate; nothing else here is gated. Its Pro
+  upgrade modal is not part of the grouped look. Its label rows carried an old
+  `order` / `margin-left: auto` layout; `.ov-grouped .opt-label-row > *` resets it.
 - **iOS** (`SettingsSheet.swift` mirrors the old Core Tuning / Visual / Advanced
   sections): regroup into these four sections in this order, rename the labels, add
   the Temperament picker, move the level gauge under Mic Gain, and port the

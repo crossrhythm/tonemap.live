@@ -13,7 +13,7 @@ const EXPECTED = [
   ['optSectionDisplay', 'Display', ['optNoteViewStyle', 'optNeedleDirection', 'optHistory', 'optColorHold']],
   ['optSectionMic', 'Microphone', ['optAgc', 'optMicGain', 'optNoiseReduction', 'optOnsetFilter']],
 ];
-const BUILDS = ['beta-451.html'];
+const BUILDS = ['beta-451.html', 'index.html'];
 const TARGETS = (process.env.TONEMAP_TARGETS || BUILDS.join(',')).split(',').map(s => s.trim()).filter(Boolean)
   .filter(t => BUILDS.includes(t));
 
@@ -105,7 +105,7 @@ for (const target of TARGETS) {
 
   test(`[${target}] Note Names carries a New badge until it is used`, () => {
     const field = body.slice(body.indexOf('id="optNoteNames"'), body.indexOf('id="optOctaveNumbers"'));
-    assert.match(field, /<\/label>\s*<span id="noteNamesNewBadge" class="new-badge"><span aria-hidden="true">✦<\/span> New<\/span>/);
+    assert.match(field, /data-info-key="noteNames"[^>]*>i<\/button>\s*<span id="noteNamesNewBadge" class="new-badge"><span aria-hidden="true">✦<\/span> New!<\/span>/);
     assert.match(source, /const NOTE_NAMES_NEW_SEEN_KEY = "tonemap_noteNamesNewSeen";/);
     for (const hook of [/noteNamingSelect\.addEventListener\("change", \(\) => \{\s*markNoteNamesNewSeen\(\);/,
                         /noteNamesCustomBtn\.addEventListener\("click", \(\) => \{\s*markNoteNamesNewSeen\(\);/]) {
