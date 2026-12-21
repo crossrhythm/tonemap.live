@@ -8033,7 +8033,8 @@
       summary: "Shows a bar over the grid with quick Temperament and Pitch Center controls, plus a shortcut to Customize Temperaments.",
       detail: [
         "Off by default; turns on automatically the first time you pick a temperament other than Equal, from here or from the bar itself.",
-        "The bar's own (\u00d7) hides it for the rest of this session only \u2014 it comes back next time you reload or pick a new temperament. This setting then reads Off, with a note saying so; select Off yourself to stop it reappearing altogether.",
+        "Under Equal, the bar's own (\u00d7) turns this setting Off: the bar stays hidden, even after a reload, until you pick another temperament.",
+        "Under any other temperament, the (\u00d7) hides it for this session only, so it can remind you which temperament is active \u2014 it comes back next time you reload or pick a new temperament. This setting then reads Off, with a note saying so; select Off yourself to stop it reappearing altogether.",
         "Once shown, the bar stays available even if you switch back to Equal, so you can flip between temperaments without reopening Options."
       ]
     },
@@ -11546,11 +11547,22 @@
 
   // Not persisted: resets every reload, so a dismissed bar still reminds the
   // user at the start of the next session if a non-Equal temperament is active.
+  // Never true under Equal: resolveTemperamentBarDismiss makes that hide permanent.
   let temperamentBarSessionDismissed = false;
   // Tracks the temperament id as of the previous call, so the auto-enable/
   // un-dismiss below only fires on an actual temperament change, not on every
   // unrelated refresh (A4, stretch, etc. all funnel through this function too).
   let lastKnownTemperamentIdForBar = null;
+
+  // Whether the bar's (x) outlasts this session. Under any temperament other
+  // than Equal it hides the bar until reload, so the bar can remind the user a
+  // temperament is active. Under Equal there is nothing to remind them of, so
+  // it turns Show Temperament Bar off for good -- including when the bar was
+  // dismissed under another temperament and the user then steps back to Equal.
+  function resolveTemperamentBarDismiss(isEqual, showBar, sessionDismissed) {
+    if (isEqual && sessionDismissed) return { showBar: false, sessionDismissed: false };
+    return { showBar, sessionDismissed };
+  }
 
   // Pitch center has no effect under equal temperament, so dim it there.
   function updateTemperamentUiState() {
@@ -11588,6 +11600,13 @@
           persistSettings(currentSettings);
         }
       }
+    }
+    const settled = resolveTemperamentBarDismiss(
+      isEqual, !!currentSettings.showTemperamentBar, temperamentBarSessionDismissed);
+    temperamentBarSessionDismissed = settled.sessionDismissed;
+    if (settled.showBar !== !!currentSettings.showTemperamentBar) {
+      currentSettings.showTemperamentBar = settled.showBar;
+      persistSettings(currentSettings);
     }
     // Visibility is driven entirely by the Show Temperament Bar setting (plus
     // this session's dismiss state) -- deliberately NOT by isEqual, so the bar
@@ -16077,9 +16096,9 @@
   }
 
   if (temperamentBannerDismissBtn) {
-    // Session-only: does not touch the Show Temperament Bar setting, so the
-    // bar is back the next time this temperament is (re)selected or the app
-    // is reloaded.
+    // Under a non-Equal temperament this is session-only: the bar is back the
+    // next time a temperament is (re)selected or the app is reloaded. Under
+    // Equal, updateTemperamentUiState turns Show Temperament Bar off for good.
     temperamentBannerDismissBtn.addEventListener("click", () => {
       temperamentBarSessionDismissed = true;
       updateTemperamentUiState();
