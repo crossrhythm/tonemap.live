@@ -59,7 +59,7 @@ Three new keys in `DEFAULT_SETTINGS`, persisted like the others, normalized in `
 | `customNoteNames` | `{ sharps: [12 strings], flats: [12 strings], rtl: boolean }`, or `null` until first edited | `null` |
 | `octaveNumbering` | `"standard"`, `"french"`, `"off"` | `"standard"` |
 
-`customNoteNames` follows `customTemperament`'s pattern: it survives switching to a preset and back. Choosing English (with Octave numbers = Standard) puts every label back to today's; the saved custom names stay until replaced from the editor's Start from list.
+`customNoteNames` follows `customTemperament`'s pattern: it survives switching to a preset and back. Choosing English (with Octave numbers = Standard) puts every label back to today's; the saved custom names stay until the editor's Apply saves different ones (a preset applied unchanged leaves them alone; see Apply below).
 
 **Reset keeps all three.** The Options Reset button already keeps `uiTheme` and `colorPalette`; it also keeps `noteNaming`, `customNoteNames` and `octaveNumbering` (Jeremy's decision: they're about reading the screen in your own language, not about tuning). Needs a test.
 
@@ -116,7 +116,7 @@ Customize Note Names                               [Cancel] [Apply]
 - **Direction** sets RTL or LTR for the custom names. Loading the Hebrew preset sets RTL.
 - **Preview** shows the current Accidentals mode's 12 names with the chosen direction, rendered the way the grid renders them.
 - **Empty boxes:** an empty box falls back to the English name for that note when displayed. *(My call.)* Leading and trailing spaces are trimmed; inner spaces are kept. **Each box holds at most 5 characters** (Jeremy's decision): enough for every preset (the longest is Соль♯) and for ♯/♭-style custom names; accidentals spelled out as words don't fit.
-- **Apply** saves `customNoteNames` and sets `noteNaming` to `"custom"`.
+- **Apply** saves `customNoteNames` and sets `noteNaming` to `"custom"` — unless the boxes, as displayed (empty box = English name), match a preset's names and direction exactly. Then it sets `noteNaming` to that preset and leaves `customNoteNames` as it was (`noteNamingForApply`, `tests/note-names.test.cjs`). So picking English in Start from and pressing Apply selects English, not a Custom copy of English, and your saved names are still there under Custom. *(Jeremy, 2026-12-21: the first build saved a Custom copy and overwrote the saved names.)*
 - **Delete custom names** (a button in the editor, Jeremy's decision): asks "Delete your custom note names?" first. On yes, it sets `customNoteNames` to `null`, sets `noteNaming` to `"english"` and closes the editor. It's the way to clear custom names, since the Options Reset keeps them. The next Custom… starts fresh, seeded from the preset showing.
 
 ### Octave numbers

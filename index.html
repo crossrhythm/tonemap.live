@@ -7086,6 +7086,21 @@
     return naming === NOTE_NAMING_CUSTOM_ID ? "english" : naming;
   }
 
+  // What Apply in Customize Note Names chooses. Boxes that show exactly a
+  // preset's names and direction (a preset picked in Start From and left as it
+  // is) choose that preset; anything else is Custom. Compared as displayed, so
+  // an empty box counts as its English name.
+  function noteNamingForApply(working) {
+    const shown = getNoteNamingTable(NOTE_NAMING_CUSTOM_ID, working);
+    const same = (preset) => !!preset.rtl === !!shown.rtl &&
+      preset.sharps.every((name, i) => name === shown.sharps[i]) &&
+      preset.flats.every((name, i) => name === shown.flats[i]);
+    for (const [id, preset] of Object.entries(NOTE_NAMING_PRESETS)) {
+      if (same(preset)) return id;
+    }
+    return NOTE_NAMING_CUSTOM_ID;
+  }
+
   function renameNaturalInTable(table, naturalPc, newName, handEdited) {
     const sharps = table.sharps.slice();
     const flats = table.flats.slice();
@@ -8702,12 +8717,17 @@
     document.addEventListener("keydown", onNoteNamesEditorKeyDown, true);
   }
 
-  // apply: true saves the boxes as your custom names and switches to them.
+  // apply: true saves the boxes as your custom names and switches to them --
+  // unless they show a preset unchanged, which selects that preset and leaves
+  // the saved custom names as they were.
   // apply: false (Cancel, Escape, backdrop) restores what was there on open.
   function closeNoteNamesEditor({ apply } = {}) {
     if (!noteNamesEditor) return;
     if (apply && noteNamesWorking) {
-      setNoteNaming(NOTE_NAMING_CUSTOM_ID, normalizeCustomNoteNames(noteNamesWorking));
+      const naming = noteNamingForApply(noteNamesWorking);
+      setNoteNaming(naming, naming === NOTE_NAMING_CUSTOM_ID
+        ? normalizeCustomNoteNames(noteNamesWorking)
+        : currentSettings.customNoteNames);
     } else if (noteNamesSnapshot) {
       setNoteNaming(noteNamesSnapshot.noteNaming, noteNamesSnapshot.customNoteNames);
     }

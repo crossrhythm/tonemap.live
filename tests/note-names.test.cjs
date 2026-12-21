@@ -12,7 +12,7 @@ const CONSTS = ['NOTE_NAMES_SHARP', 'NOTE_NAMES_FLAT_DISPLAY', 'NOTE_NAMING_CUST
   'NOTE_NAME_MAX_LENGTH', 'OCTAVE_NUMBERING_MODES', 'NATURAL_PCS'];
 const FUNCS = ['normalizeCustomNoteNames', 'getNoteNamingTable', 'normalizeNoteNamingSettings',
   'formatOctaveNumber', 'splitNoteName', 'isolateRtl', 'noteLabelHtml', 'renameNaturalInTable',
-  'fitLabelScale', 'fitNoteNameLength', 'namingAfterCustomDelete'];
+  'fitLabelScale', 'fitNoteNameLength', 'namingAfterCustomDelete', 'noteNamingForApply'];
 
 const EXPECTED = {
   english:  { sharps: ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],
@@ -338,6 +338,36 @@ for (const target of TARGETS) {
     assert.equal(a.namingAfterCustomDelete('custom'), 'english');
     assert.equal(a.namingAfterCustomDelete('hebrew'), 'hebrew');
     assert.equal(a.namingAfterCustomDelete('english'), 'english');
+  });
+
+  // Jeremy, 2026-12-21: picking a preset in Start From and pressing Apply chose
+  // Custom (a copy of the preset) and overwrote the saved custom names.
+  t('noteNamingForApply: boxes showing a preset choose that preset', () => {
+    const a = load(source);
+    const copy = (t) => ({ sharps: [...t.sharps], flats: [...t.flats], rtl: t.rtl });
+    for (const id of Object.keys(EXPECTED)) {
+      assert.equal(a.noteNamingForApply(copy(a.NOTE_NAMING_PRESETS[id])), id, id);
+    }
+    // An empty box shows the English name, so empty boxes are still English.
+    assert.equal(a.noteNamingForApply({ sharps: Array(12).fill(''), flats: Array(12).fill(''), rtl: false }), 'english');
+  });
+
+  t('noteNamingForApply: any edit, or a flipped direction, is Custom', () => {
+    const a = load(source);
+    const copy = (t) => ({ sharps: [...t.sharps], flats: [...t.flats], rtl: t.rtl });
+    const renamed = plain(a.renameNaturalInTable(copy(a.NOTE_NAMING_PRESETS.english), 0, 'Ut', new Set()));
+    assert.equal(a.noteNamingForApply(renamed), 'custom');
+    const sharp = copy(a.NOTE_NAMING_PRESETS.german);
+    sharp.sharps[1] = 'Cis!';
+    assert.equal(a.noteNamingForApply(sharp), 'custom');
+    assert.equal(a.noteNamingForApply({ ...copy(a.NOTE_NAMING_PRESETS.hebrew), rtl: false }), 'custom');
+    assert.equal(a.noteNamingForApply({ ...copy(a.NOTE_NAMING_PRESETS.english), rtl: true }), 'custom');
+  });
+
+  t('Apply keeps the saved custom names when it chooses a preset', () => {
+    const fn = source.match(/^  function closeNoteNamesEditor\([^]*?^  }/m)[0];
+    assert.match(fn, /const naming = noteNamingForApply\(noteNamesWorking\);/);
+    assert.match(fn, /naming === NOTE_NAMING_CUSTOM_ID\s*\?\s*normalizeCustomNoteNames\(noteNamesWorking\)\s*:\s*currentSettings\.customNoteNames/);
   });
 
   t('fitLabelScale', () => {
