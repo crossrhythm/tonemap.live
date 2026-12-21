@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const TARGET = 'beta-451.html';
-const NAMES = ['computeImageDrawRect', 'mapPixelsToCells', 'averageImageCells', 'pickLowNoteForRows', 'quantizeColors', 'pixelArtImageCells',
+const NAMES = ['computeImageDrawRect', 'mapPixelsToCells', 'averageImageCells', 'pickLowNoteForRows', 'quantizeColors', 'paletteFromPools', 'paletteCandidatesForBin', 'pixelArtImageCells',
   'spriteHexToRgb', 'decodeSprite', 'placeCellsOnGrid', 'cellIndexAtPoint', 'collectSwatchColors',
   'pushUndoSnapshot', 'getSpriteGalleryLayout', 'spriteIndexAtPoint', 'strokeCellIndexes'];
 

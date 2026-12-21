@@ -7116,6 +7116,13 @@
       .sort((x, y) => x[0] - y[0])
       .map(([, pool]) => ({ r: pool.r / pool.n, g: pool.g / pool.n, b: pool.b / pool.n, n: pool.n }));
 
+    return paletteFromPools(pooled, maxColors);
+  }
+
+  // Median cut, then a few k-means passes, over pooled colors: { r, g, b, n },
+  // each the exact mean of one 16-level-per-channel bin and its pixel count.
+  // Returns the palette, rounded to whole RGB values.
+  function paletteFromPools(pooled, maxColors) {
     // Median cut: repeatedly split the box with the widest channel range at its
     // population median. Each box's widest channel is worked out once.
     const describe = items => {
@@ -7157,72 +7164,143 @@
     };
     let palette = boxes.map(box => meanOf(box.items));
     // A few k-means passes pull each palette color to the middle of its group.
+    // Sums are kept per group, in pool order, so the means are the same as
+    // collecting each group and averaging it.
+    const count = pooled.length;
     for (let pass = 0; pass < 4; pass++) {
-      const groups = palette.map(() => []);
-      for (let i = 0; i < pooled.length; i++) {
+      const k = palette.length;
+      const sr = new Float64Array(k), sg = new Float64Array(k), sb = new Float64Array(k), sn = new Float64Array(k);
+      for (let i = 0; i < count; i++) {
         const c = pooled[i];
         let bi = 0, bd = Infinity;
-        for (let k = 0; k < palette.length; k++) {
-          const p = palette[k];
-          const dr = c.r - p.r, dg = c.g - p.g, db = c.b - p.b;
+        for (let j = 0; j < k; j++) {
+          const q = palette[j];
+          const dr = c.r - q.r, dg = c.g - q.g, db = c.b - q.b;
           const d = dr * dr + dg * dg + db * db;
-          if (d < bd) { bd = d; bi = k; }
+          if (d < bd) { bd = d; bi = j; }
         }
-        groups[bi].push(c);
+        sr[bi] += c.r * c.n; sg[bi] += c.g * c.n; sb[bi] += c.b * c.n; sn[bi] += c.n;
       }
-      palette = palette.map((p, i) => (groups[i].length ? meanOf(groups[i]) : p));
+      palette = palette.map((q, i) => (sn[i] ? { r: sr[i] / sn[i], g: sg[i] / sn[i], b: sb[i] / sn[i] } : q));
     }
-    return palette.map(p => ({ r: Math.round(p.r), g: Math.round(p.g), b: Math.round(p.b) }));
+    return palette.map(q => ({ r: Math.round(q.r), g: Math.round(q.g), b: Math.round(q.b) }));
   }
+
+  // For one 16-level bin (a 16×16×16 cube of RGB values), the palette indexes
+  // that could be nearest to some color inside it, in palette order: a color
+  // whose closest possible distance to the cube is beyond the smallest
+  // farthest-corner distance of any palette color can never win. Usually one
+  // to three are left, so each pixel checks only those, and gets exactly the
+  // color a search of the whole palette would give it (ties to the lower index).
+  function paletteCandidatesForBin(bin, palette) {
+    const r0 = (bin >> 8) << 4, g0 = ((bin >> 4) & 15) << 4, b0 = (bin & 15) << 4;
+    // Squared distance from v to the nearest and to the farthest end of [lo, lo + 15].
+    const nearSq = (v, lo) => { const d = v < lo ? lo - v : v > lo + 15 ? v - lo - 15 : 0; return d * d; };
+    const farSq = (v, lo) => { const d = v - lo > lo + 15 - v ? v - lo : lo + 15 - v; return d * d; };
+    const near = [];
+    let bestFar = -1;
+    for (let j = 0; j < palette.length; j++) {
+      const q = palette[j];
+      near.push(nearSq(q.r, r0) + nearSq(q.g, g0) + nearSq(q.b, b0));
+      const far = farSq(q.r, r0) + farSq(q.g, g0) + farSq(q.b, b0);
+      if (bestFar < 0 || far < bestFar) bestFar = far;
+    }
+    const out = [];
+    for (let j = 0; j < palette.length; j++) if (near[j] <= bestFar) out.push(j);
+    return out;
+  }
+
 
   // Pixel art style: one palette for the whole image, then each cell takes the
   // palette color most of its opaque pixels are nearest to, at full strength.
   // A pixel is opaque at alpha >= 128; a cell less than half opaque is empty.
+  // Photos have about as many distinct colors as pixels, so this never works
+  // color by color: it counts exact colors only until there are more than
+  // maxColors, and otherwise pools pixels straight into the 4096 bins
+  // quantizeColors uses (same palette), then snaps each pixel to its nearest
+  // palette color among the few its bin allows. Few-color images (sprites,
+  // emoji, drawings) keep their exact colors.
   function pixelArtImageCells(rgba, width, height, colFractions, rows, maxColors) {
     const cellOf = mapPixelsToCells(width, height, colFractions, rows);
-    const opaque = [];
-    for (let p = 0; p < width * height; p++) {
-      if (rgba[p * 4 + 3] >= 128) opaque.push([rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2]]);
+    const total = width * height;
+    const exact = new Map();
+    let tooMany = false;
+    const binR = new Float64Array(4096), binG = new Float64Array(4096);
+    const binB = new Float64Array(4096), binN = new Float64Array(4096);
+    for (let p = 0; p < total; p++) {
+      const i = p * 4;
+      if (rgba[i + 3] < 128) continue;
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      if (!tooMany) {
+        const key = (r << 16) | (g << 8) | b;
+        if (!exact.has(key)) {
+          if (exact.size >= maxColors) tooMany = true;
+          else exact.set(key, 0);
+        }
+      }
+      const bin = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      binR[bin] += r; binG[bin] += g; binB[bin] += b; binN[bin]++;
     }
-    const palette = quantizeColors(opaque, maxColors);
+
+    let palette;
+    let binCandidates = null;
+    if (!tooMany) {
+      // Few enough colors: keep them exactly (same order as quantizeColors).
+      const keys = [...exact.keys()].sort((x, y) => x - y);
+      keys.forEach((key, idx) => exact.set(key, idx));
+      palette = keys.map(key => ({ r: (key >> 16) & 255, g: (key >> 8) & 255, b: key & 255 }));
+    } else {
+      const pooled = [];
+      const binOfPool = [];
+      for (let bin = 0; bin < 4096; bin++) {
+        if (!binN[bin]) continue;
+        pooled.push({ r: binR[bin] / binN[bin], g: binG[bin] / binN[bin], b: binB[bin] / binN[bin], n: binN[bin] });
+        binOfPool.push(bin);
+      }
+      palette = paletteFromPools(pooled, maxColors);
+      binCandidates = new Array(4096);
+      for (const bin of binOfPool) binCandidates[bin] = paletteCandidatesForBin(bin, palette);
+    }
+
     const cellCount = rows * colFractions.length;
-    const votes = Array.from({ length: cellCount }, () => new Array(palette.length).fill(0));
-    const pixelsIn = new Array(cellCount).fill(0);
-    const opaqueIn = new Array(cellCount).fill(0);
-    const nearestCache = new Map();
-    const pr = Int32Array.from(palette, c => c.r);
-    const pg = Int32Array.from(palette, c => c.g);
-    const pb = Int32Array.from(palette, c => c.b);
     const pn = palette.length;
-    for (let p = 0; p < width * height; p++) {
+    const votes = new Int32Array(cellCount * Math.max(1, pn));
+    const pixelsIn = new Int32Array(cellCount);
+    const opaqueIn = new Int32Array(cellCount);
+    for (let p = 0; p < total; p++) {
       const cell = cellOf[p];
       pixelsIn[cell]++;
       const i = p * 4;
       if (rgba[i + 3] < 128) continue;
       opaqueIn[cell]++;
       const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
-      const key = (r << 16) | (g << 8) | b;
-      let idx = nearestCache.get(key);
-      if (idx === undefined) {
-        // Plain loop: with up to 96 palette colors this runs millions of times.
-        let bd = Infinity;
-        idx = 0;
-        for (let k = 0; k < pn; k++) {
-          const dr = r - pr[k], dg = g - pg[k], db = b - pb[k];
-          const d = dr * dr + dg * dg + db * db;
-          if (d < bd) { bd = d; idx = k; }
+      let idx;
+      if (binCandidates) {
+        const cand = binCandidates[((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)];
+        idx = cand[0];
+        if (cand.length > 1) {
+          let bd = -1;
+          for (let k = 0; k < cand.length; k++) {
+            const q = palette[cand[k]];
+            const dr = r - q.r, dg = g - q.g, db = b - q.b;
+            const d = dr * dr + dg * dg + db * db;
+            if (bd < 0 || d < bd) { bd = d; idx = cand[k]; }
+          }
         }
-        nearestCache.set(key, idx);
+      } else {
+        idx = exact.get((r << 16) | (g << 8) | b);
       }
-      votes[cell][idx]++;
+      votes[cell * pn + idx]++;
     }
-    return votes.map((v, cell) => {
-      if (!pixelsIn[cell] || opaqueIn[cell] * 2 < pixelsIn[cell]) return { r: 0, g: 0, b: 0, a: 0 };
+    const cells = [];
+    for (let cell = 0; cell < cellCount; cell++) {
+      if (!pixelsIn[cell] || opaqueIn[cell] * 2 < pixelsIn[cell]) { cells.push({ r: 0, g: 0, b: 0, a: 0 }); continue; }
       let best = 0;
-      for (let k = 1; k < v.length; k++) if (v[k] > v[best]) best = k;
+      for (let k = 1; k < pn; k++) if (votes[cell * pn + k] > votes[cell * pn + best]) best = k;
       const c = palette[best];
-      return { r: c.r, g: c.g, b: c.b, a: 1 };
-    });
+      cells.push({ r: c.r, g: c.g, b: c.b, a: 1 });
+    }
+    return cells;
   }
 
   // Highest low note (options ascending) that still allows wantedRows rows;
