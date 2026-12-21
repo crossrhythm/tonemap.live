@@ -66,7 +66,13 @@ No settings keys were added, renamed or removed.
 
 One grouped look for Options, Colors, Customize Temperaments and Customize Note Names
 (cards carry the class `ov-grouped`). Status, Note Stats, What's New and the info
-popups take the same card, header and box colors only. Based on Apple's Human
+popups take the same card, header, footer and box colors only. In `beta-451.html`
+the Load Image easter egg (Status → Image) has the full look too: two groups,
+"Start From" (Music / Faces / Game / Image as a segmented control, then the gallery
+or the file controls with Fit, Style and Colors as labelled fields) and "Drawing"
+(Pencil / Eraser / Pick as a segmented control, Undo and Clear, the colors with +
+last, then the drawing), and Apply is the green confirm button, dimmed until there
+is a picture. A picked swatch gets a neutral ring, not green. Based on Apple's Human
 Interface Guidelines for grouped lists:
 
 - **The card is the page; groups are filled boxes with no outline.** Dark: a darker

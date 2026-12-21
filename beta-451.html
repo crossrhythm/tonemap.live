@@ -4729,63 +4729,72 @@
     padding: 2rem 0;
   }
 
-  /* Load Image easter egg (Status -> Image) */
-  .img-egg-sources {
+  /* Load Image easter egg (Status -> Image). The card is .ov-grouped: two
+     groups, Start From and Drawing, each a quiet heading above a filled box.
+     The source tabs and the tools are segmented controls (a well with the
+     picked choice a raised neutral pill); green is kept for Apply, focus and
+     the drag-over outline. */
+  .img-egg-group + .img-egg-group {
+    margin-top: 1.75rem;
+  }
+
+  .img-egg-box {
+    padding: 0.9rem 1rem;
+  }
+
+  .img-egg-tabs,
+  .img-egg-tools {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-    margin-bottom: 0.6rem;
-  }
-
-  .img-egg-hint {
-    font-size: 0.72rem;
-    color: var(--text-dim);
-  }
-
-  .img-egg-fit-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-    font-size: 0.75rem;
-    color: var(--ui-text-muted-strong);
-  }
-
-  .img-egg-fit-row label:not(:first-child) {
-    margin-left: 0.5rem;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 0.55rem;
+    background: var(--ov-well);
   }
 
   .img-egg-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.85rem;
   }
 
-  .img-egg-tabs button {
+  .img-egg-tabs button,
+  .img-egg-tools .img-egg-tool {
+    flex: 1 1 0;
+    min-width: 0;
+    font: inherit;
     font-size: 0.78rem;
-    padding: 0.3rem 0.8rem;
-    border-radius: 999px;
-    border: 1px solid var(--border-dim);
+    font-weight: 500;
+    line-height: 1.1;
+    padding: 0.38rem 0.7rem;
+    border: 0;
+    border-radius: 0.42rem;
     background: transparent;
-    color: var(--ui-text-muted-strong);
+    color: var(--ov-seg-text);
     cursor: pointer;
   }
 
-  .img-egg-tabs button[aria-selected="true"] {
-    background: var(--accent-green);
-    border-color: var(--accent-green);
-    color: #0b1220;
+  .img-egg-tabs button:hover,
+  .img-egg-tools .img-egg-tool:hover {
+    color: var(--text-lite);
+  }
+
+  .img-egg-tabs button[aria-selected="true"],
+  .img-egg-tools .img-egg-tool[aria-pressed="true"] {
+    background: var(--ov-seg-on);
+    color: var(--ov-seg-on-text);
     font-weight: 600;
+    box-shadow: var(--ov-seg-on-shadow);
+  }
+
+  .img-egg-tabs button:focus-visible,
+  .img-egg-tools .img-egg-tool:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent-green);
   }
 
   .img-egg-gallery {
     max-height: 160px;
     overflow-y: auto;
-    border-radius: 0.4rem;
-    border: 1px solid var(--ui-overlay-card-border);
-    margin-bottom: 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--ov-well);
   }
 
   .img-egg-gallery[hidden],
@@ -4803,9 +4812,56 @@
   .img-egg-image-panel {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 140px;
-    gap: 0.75rem;
+    gap: 1rem;
     align-items: start;
-    margin-bottom: 0.75rem;
+  }
+
+  .img-egg-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    align-items: center;
+    margin-bottom: 0.85rem;
+  }
+
+  .img-egg-choose {
+    appearance: none;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1.1;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    background: var(--ov-field);
+    color: var(--text-lite);
+    cursor: pointer;
+  }
+
+  .img-egg-choose:hover,
+  .img-egg-choose:focus-visible {
+    border-color: var(--accent-green);
+    outline: none;
+  }
+
+  .img-egg-hint {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+
+  /* Fit, Style and Colors: Options' field anatomy, label above control. */
+  .img-egg-fit-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .img-egg-fit-row .option-field {
+    min-width: 0;
+  }
+
+  .img-egg-fit-row .opt-label {
+    font-size: 0.78rem;
   }
 
   #imagePreviewCanvas {
@@ -4825,7 +4881,7 @@
   #imagePreviewCanvas {
     display: block;
     border-radius: 0.4rem;
-    border: 1px solid var(--ui-overlay-card-border);
+    border: 1px solid var(--ov-line);
     touch-action: none;
   }
 
@@ -4834,38 +4890,50 @@
     outline-offset: -6px;
   }
 
+  /* Two rows: tools left, Undo / Clear right; then the colors, + last. */
   .img-egg-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem 0.6rem;
+    gap: 0.5rem 0.75rem;
     margin-bottom: 0.6rem;
   }
 
-  .img-egg-tools,
-  .img-egg-history {
+  .img-egg-colors-row {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 0.3rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .img-egg-tools {
+    flex: 0 0 auto;
   }
 
   .img-egg-history {
+    display: flex;
+    gap: 0.35rem;
     margin-left: auto;
   }
 
-  .img-egg-tool {
-    font-size: 0.74rem;
-    padding: 0.25rem 0.65rem;
-    border-radius: 0.4rem;
-    border: 1px solid var(--border-dim);
-    background: transparent;
-    color: var(--ui-text-muted-strong);
+  .img-egg-history .img-egg-tool {
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1.1;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    background: var(--ov-field);
+    color: var(--text-lite);
     cursor: pointer;
   }
 
-  .img-egg-tool[aria-pressed="true"] {
+  .img-egg-history .img-egg-tool:hover:not(:disabled),
+  .img-egg-history .img-egg-tool:focus-visible {
     border-color: var(--accent-green);
-    color: var(--accent-green);
-    font-weight: 600;
+    outline: none;
   }
 
   .img-egg-tool:disabled {
@@ -4873,10 +4941,9 @@
     cursor: default;
   }
 
+  /* The swatches flow straight into the colors row, so + wraps with them. */
   .img-egg-swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
+    display: contents;
   }
 
   .img-egg-swatch {
@@ -4884,32 +4951,73 @@
     height: 22px;
     padding: 0;
     border-radius: 0.3rem;
-    border: 1px solid var(--border-dim);
+    border: 1px solid var(--ov-line);
     cursor: pointer;
   }
 
+  /* Neutral ring, like the picked segment: green is for confirming. */
   .img-egg-swatch[aria-pressed="true"] {
+    outline: 2px solid var(--ov-seg-on-text);
+    outline-offset: 1px;
+  }
+
+  .img-egg-swatch:focus-visible {
     outline: 2px solid var(--accent-green);
     outline-offset: 1px;
   }
 
   .img-egg-add-color {
-    background: transparent;
-    color: var(--ui-text-muted-strong);
+    border-color: transparent;
+    background: var(--ov-field);
+    color: var(--text-dim);
     font-size: 0.9rem;
     line-height: 1;
+  }
+
+  .img-egg-add-color:hover {
+    color: var(--text-lite);
   }
 
   .img-egg-message {
     font-size: 0.75rem;
     color: var(--warn-color);
     min-height: 1em;
-    margin: 0.5rem 0 0;
+    margin: 0.6rem 0.25rem 0;
+  }
+
+  /* Apply stays disabled until there is something to paint. */
+  button.overlay-action-btn.options-apply-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  /* Footers of the grouped Status-style cards (Load Image, Note Stats). */
+  .ov-grouped .ns-footer {
+    background: var(--ov-page);
+    border-top: 1px solid var(--ov-line);
   }
 
   @media (max-width: 640px) {
     .img-egg-image-panel {
       grid-template-columns: minmax(0, 1fr) 96px;
+      gap: 0.75rem;
+    }
+    .img-egg-tools .img-egg-tool {
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+    }
+    .img-egg-history .img-egg-tool {
+      padding-left: 0.6rem;
+      padding-right: 0.6rem;
+    }
+    .img-egg-toolbar {
+      column-gap: 0.5rem;
+    }
+    /* Beside the thumbnail there is room for one field across. */
+    .img-egg-fit-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.6rem;
     }
   }
 
@@ -5717,7 +5825,7 @@
 </div>
 
 <div id="imageOverlay" class="status-overlay" aria-hidden="true">
-  <div class="status-overlay-card" role="dialog" aria-modal="true" aria-labelledby="imageOverlayTitle">
+  <div class="status-overlay-card ov-grouped" role="dialog" aria-modal="true" aria-labelledby="imageOverlayTitle">
     <div class="status-overlay-header">
       <div class="status-overlay-title">
         <span id="imageOverlayTitle">Load Image</span>
@@ -5725,66 +5833,90 @@
       <button id="imageCloseBtn" class="status-close-btn" type="button" aria-label="Close load image overlay">Close ✕</button>
     </div>
     <div class="status-overlay-body scroll-fade-y" id="imageOverlayBody">
-      <div id="imageSourceTabs" class="img-egg-tabs" role="tablist" aria-label="Start from">
-        <button type="button" role="tab" data-source="music" aria-selected="true">Music</button>
-        <button type="button" role="tab" data-source="faces" aria-selected="false">Faces</button>
-        <button type="button" role="tab" data-source="game" aria-selected="false">Game</button>
-        <button type="button" role="tab" data-source="image" aria-selected="false">Image</button>
-      </div>
-      <div id="imageGalleryPanel" class="img-egg-gallery">
-        <canvas id="imageGalleryCanvas" width="600" height="100" aria-label="Pick a picture to start from"></canvas>
-      </div>
-      <div id="imageImagePanel" class="img-egg-image-panel" hidden>
-        <div>
-          <div class="img-egg-sources">
-            <button id="imageChooseBtn" class="status-btn" type="button">Choose file…</button>
-            <input id="imageFileInput" type="file" accept="image/*" hidden>
-            <span class="img-egg-hint">or drop an image anywhere here</span>
+      <section class="ov-group img-egg-group" aria-labelledby="imageStartTitle">
+        <h3 class="ov-group-title" id="imageStartTitle">Start From</h3>
+        <div class="ov-group-box img-egg-box">
+          <div id="imageSourceTabs" class="img-egg-tabs" role="tablist" aria-labelledby="imageStartTitle">
+            <button type="button" role="tab" data-source="music" aria-selected="true">Music</button>
+            <button type="button" role="tab" data-source="faces" aria-selected="false">Faces</button>
+            <button type="button" role="tab" data-source="game" aria-selected="false">Game</button>
+            <button type="button" role="tab" data-source="image" aria-selected="false">Image</button>
           </div>
-          <div class="img-egg-fit-row">
-            <label for="imageFitSelect">Fit</label>
-            <select id="imageFitSelect">
-              <option value="stretch">Stretch</option>
-              <option value="fit">Fit</option>
-              <option value="crop">Crop to grid shape</option>
-            </select>
-            <label for="imageStyleSelect">Style</label>
-            <select id="imageStyleSelect">
-              <option value="pixel">Pixel art</option>
-              <option value="smooth">Smooth</option>
-            </select>
-            <label for="imageColorsSelect">Colors</label>
-            <select id="imageColorsSelect">
-              <option value="4">4</option>
-              <option value="8">8</option>
-              <option value="16">16</option>
-              <option value="32">32</option>
-              <option value="all" selected>All</option>
-            </select>
+          <div id="imageGalleryPanel" class="img-egg-gallery">
+            <canvas id="imageGalleryCanvas" width="600" height="100" aria-label="Pick a picture to start from"></canvas>
+          </div>
+          <div id="imageImagePanel" class="img-egg-image-panel" hidden>
+            <div class="img-egg-image-controls">
+              <div class="img-egg-sources">
+                <button id="imageChooseBtn" class="img-egg-choose" type="button">Choose file…</button>
+                <input id="imageFileInput" type="file" accept="image/*" hidden>
+                <span class="img-egg-hint">or drop an image anywhere here</span>
+              </div>
+              <div class="img-egg-fit-row">
+                <div class="option-field">
+                  <div class="opt-label-row"><label class="opt-label" for="imageFitSelect">Fit</label></div>
+                  <div class="opt-control">
+                    <select id="imageFitSelect">
+                      <option value="stretch">Stretch</option>
+                      <option value="fit">Fit</option>
+                      <option value="crop">Crop to grid shape</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="option-field">
+                  <div class="opt-label-row"><label class="opt-label" for="imageStyleSelect">Style</label></div>
+                  <div class="opt-control">
+                    <select id="imageStyleSelect">
+                      <option value="pixel">Pixel art</option>
+                      <option value="smooth">Smooth</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="option-field">
+                  <div class="opt-label-row"><label class="opt-label" for="imageColorsSelect">Colors</label></div>
+                  <div class="opt-control">
+                    <select id="imageColorsSelect">
+                      <option value="4">4</option>
+                      <option value="8">8</option>
+                      <option value="16">16</option>
+                      <option value="32">32</option>
+                      <option value="all" selected>All</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <canvas id="imageSourceCanvas" width="240" height="240" aria-label="Loaded image"></canvas>
           </div>
         </div>
-        <canvas id="imageSourceCanvas" width="240" height="240" aria-label="Loaded image"></canvas>
-      </div>
-      <div class="img-egg-toolbar">
-        <div class="img-egg-tools" role="group" aria-label="Tool">
-          <button id="imageToolPencil" class="img-egg-tool" type="button" aria-pressed="true">Pencil</button>
-          <button id="imageToolEraser" class="img-egg-tool" type="button" aria-pressed="false">Eraser</button>
-          <button id="imageToolPicker" class="img-egg-tool" type="button" aria-pressed="false" title="Pick a color from the drawing (or Option/Alt-click)">Pick</button>
+      </section>
+      <section class="ov-group img-egg-group" aria-labelledby="imageDrawingTitle">
+        <h3 class="ov-group-title" id="imageDrawingTitle">Drawing</h3>
+        <div class="ov-group-box img-egg-box">
+          <div class="img-egg-toolbar">
+            <div class="img-egg-tools" role="group" aria-label="Tool">
+              <button id="imageToolPencil" class="img-egg-tool" type="button" aria-pressed="true">Pencil</button>
+              <button id="imageToolEraser" class="img-egg-tool" type="button" aria-pressed="false">Eraser</button>
+              <button id="imageToolPicker" class="img-egg-tool" type="button" aria-pressed="false" title="Pick a color from the drawing (or Option/Alt-click)">Pick</button>
+            </div>
+            <div class="img-egg-history">
+              <button id="imageUndoBtn" class="img-egg-tool" type="button" title="Undo (Cmd/Ctrl+Z)" disabled>Undo</button>
+              <button id="imageClearBtn" class="img-egg-tool" type="button" disabled>Clear</button>
+            </div>
+          </div>
+          <div class="img-egg-colors-row" role="group" aria-label="Colors">
+            <div id="imageSwatches" class="img-egg-swatches"></div>
+            <button id="imageAddColorBtn" class="img-egg-swatch img-egg-add-color" type="button" title="Add a color" aria-label="Add a color">+</button>
+            <input id="imageColorInput" class="palette-color-input" type="color" value="#22c55e" aria-label="Choose a drawing color">
+          </div>
+          <canvas id="imagePreviewCanvas" width="720" height="480" aria-label="Drawing (what Apply paints on the grid)"></canvas>
         </div>
-        <div id="imageSwatches" class="img-egg-swatches" role="group" aria-label="Colors"></div>
-        <button id="imageAddColorBtn" class="img-egg-swatch img-egg-add-color" type="button" title="Add a color" aria-label="Add a color">+</button>
-        <input id="imageColorInput" class="palette-color-input" type="color" value="#22c55e" aria-label="Choose a drawing color">
-        <div class="img-egg-history">
-          <button id="imageUndoBtn" class="img-egg-tool" type="button" title="Undo (Cmd/Ctrl+Z)" disabled>Undo</button>
-          <button id="imageClearBtn" class="img-egg-tool" type="button" disabled>Clear</button>
-        </div>
-      </div>
-      <canvas id="imagePreviewCanvas" width="720" height="480" aria-label="Drawing (what Apply paints on the grid)"></canvas>
+      </section>
       <p id="imageMessage" class="img-egg-message" role="status"></p>
     </div>
     <div class="ns-footer">
       <span class="ns-footer-note">Sets Color Hold to No fade and the grid to 8 rows. Playing paints over the picture; Reset clears it.<br>Pixel art: KabGames · Kenney &amp; Morgan McGuire (CC0)</span>
-      <button id="imageApplyBtn" class="status-btn" type="button" disabled>Apply</button>
+      <button id="imageApplyBtn" class="overlay-action-btn options-apply-btn" type="button" disabled>Apply</button>
     </div>
   </div>
 </div>

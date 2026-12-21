@@ -114,6 +114,27 @@ test('averageImageCells: coverage under 3% counts as empty (no faint edge specks
   assert.deepEqual(cellsOf(ctx.averageImageCells(px(visible), 100, 1, [1], 1)), [{ r: 255, g: 0, b: 0, a: 0.05 }]);
 });
 
+test('Load Image overlay uses the grouped look: Start From and Drawing groups, green Apply', () => {
+  const start = source.indexOf('<div id="imageOverlay"');
+  const end = source.indexOf('<div id="noteStatsOverlay"', start);
+  assert.ok(start >= 0 && end > start, 'imageOverlay markup not found');
+  const markup = source.slice(start, end);
+  assert.match(markup, /class="status-overlay-card ov-grouped"/);
+  const headings = [...markup.matchAll(/<h3 class="ov-group-title"[^>]*>([^<]+)<\/h3>/g)].map(m => m[1]);
+  assert.deepEqual(headings, ['Start From', 'Drawing']);
+  assert.equal((markup.match(/class="ov-group-box img-egg-box"/g) || []).length, 2);
+  // The source tabs sit in the Start From box, the tools in the Drawing box.
+  assert.ok(markup.indexOf('id="imageSourceTabs"') < markup.indexOf('id="imageDrawingTitle"'));
+  assert.ok(markup.indexOf('id="imageToolPencil"') > markup.indexOf('id="imageDrawingTitle"'));
+  // Fit, Style and Colors are labelled fields, like Options.
+  for (const id of ['imageFitSelect', 'imageStyleSelect', 'imageColorsSelect']) {
+    assert.match(markup, new RegExp('<label class="opt-label" for="' + id + '">'));
+  }
+  // + follows the swatches inside the Colors group, so it wraps with them.
+  assert.match(markup, /<div class="img-egg-colors-row" role="group" aria-label="Colors">\s*<div id="imageSwatches" class="img-egg-swatches"><\/div>\s*<button id="imageAddColorBtn"/);
+  assert.match(markup, /<button id="imageApplyBtn" class="overlay-action-btn options-apply-btn" type="button" disabled>Apply<\/button>/);
+});
+
 test('global shortcuts are suppressed while the Load Image overlay is open', () => {
   const el = open => ({ classList: { contains: c => c === 'open' && open } });
   const octx = vm.createContext({
