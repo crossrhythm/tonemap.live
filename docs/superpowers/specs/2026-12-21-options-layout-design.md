@@ -85,7 +85,13 @@ Interface Guidelines for grouped lists:
 - In the editors, the fields, the cents table, the names table and the preview are
   boxes; the explanation and Hz readouts sit on the page between them. Delete custom
   names is a quiet text button.
-- Footer buttons (Keyboard, Status, Note Stats) are borderless text buttons.
+- Footer buttons (Keyboard, Status, Note Stats) are small outlined pills, the same as
+  What's New in the Status footer (`.overlay-footer-btn`).
+- **New badge:** a gold, italic "✦ New" pill after the Note Names label (dark
+  `#fbbf24` on `rgba(251,191,36,0.14)`; light `#854d0e` on `rgba(245,158,11,0.16)`).
+  It goes for good the first time the Note Names list or its Customize… is used
+  (`localStorage` key `tonemap_noteNamesNewSeen`). The ✦ is hidden from screen
+  readers; "New" is read after the label.
 
 Colour tokens (CSS variables in `beta-451.html`):
 

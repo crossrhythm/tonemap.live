@@ -94,4 +94,31 @@ for (const target of TARGETS) {
     assert.match(ed, /for="noteNamesDirLtr"[^>]*>Left to right <span aria-hidden="true">→<\/span><\/label>/);
     assert.match(ed, /for="noteNamesDirRtl"[^>]*><span aria-hidden="true">←<\/span> Right to left<\/label>/);
   });
+
+  test(`[${target}] Options footer buttons are the small pill What's New uses`, () => {
+    for (const id of ['keyboardShortcutsBtn', 'statusToggleBtn', 'noteStatsToggleBtn', 'whatsNewReopenBtn']) {
+      assert.match(source, new RegExp(`<button id="${id}" class="status-btn overlay-footer-btn"`), id);
+    }
+    assert.doesNotMatch(source, /id="whatsNewReopenBtn"[^>]*style=/);
+    assert.match(source, /\.overlay-footer-btn \{/);
+  });
+
+  test(`[${target}] Note Names carries a New badge until it is used`, () => {
+    const field = body.slice(body.indexOf('id="optNoteNames"'), body.indexOf('id="optOctaveNumbers"'));
+    assert.match(field, /<\/label>\s*<span id="noteNamesNewBadge" class="new-badge"><span aria-hidden="true">✦<\/span> New<\/span>/);
+    assert.match(source, /const NOTE_NAMES_NEW_SEEN_KEY = "tonemap_noteNamesNewSeen";/);
+    for (const hook of [/noteNamingSelect\.addEventListener\("change", \(\) => \{\s*markNoteNamesNewSeen\(\);/,
+                        /noteNamesCustomBtn\.addEventListener\("click", \(\) => \{\s*markNoteNamesNewSeen\(\);/]) {
+      assert.match(source, hook);
+    }
+  });
+
+  test(`[${target}] What's New 2.3 points to the new Options sections`, () => {
+    const notes = source.slice(source.indexOf('const WHATS_NEW_RELEASES = ['), source.indexOf('version: "2.2"'));
+    assert.doesNotMatch(notes, /Options → Visual/);
+    assert.match(notes, /Options → Note Names/);
+    assert.match(notes, /title: "Interface"/);
+    assert.match(notes, /Tuning, Note Names, Display and Microphone/);
+  });
 }
+

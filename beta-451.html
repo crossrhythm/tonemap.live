@@ -135,6 +135,8 @@
     --ov-heading: #94a3b8;
     --ov-line: rgba(148,163,184,0.16);
     --ov-info-border: #55657c;
+    --new-badge-text: #fbbf24;
+    --new-badge-bg: rgba(251,191,36,0.14);
 
     --edge-controls-bg: transparent;
     --edge-controls-shadow: none;
@@ -194,6 +196,8 @@
     --ov-heading: #5b6b80;
     --ov-line: rgba(100,116,139,0.22);
     --ov-info-border: #a3afbf;
+    --new-badge-text: #854d0e;
+    --new-badge-bg: rgba(245,158,11,0.16);
 
     --edge-controls-bg: transparent;
     --edge-controls-shadow: none;
@@ -3017,15 +3021,34 @@
     background: var(--ui-overlay-footer-bg);
   }
 
-  .options-overlay-footer .status-btn {
-    border-color: transparent;
-    background: transparent;
-    color: var(--text-dim);
+  /* Low-key footer buttons: Options' Keyboard / Status / Note Stats and
+     Status's What's New. Smaller than the header actions, never filled. The
+     second selector outranks .overlay-button-stack button's padding. */
+  .overlay-footer-btn,
+  .overlay-button-stack button.overlay-footer-btn {
+    font-size: 0.7rem;
+    padding: 0.2rem 0.6rem;
   }
 
-  .options-overlay-footer .status-btn:hover,
-  .options-overlay-footer .status-btn:focus-visible {
-    color: var(--text-lite);
+  /* "✦ New" after a new setting's label; gone once the setting has been used
+     (NOTE_NAMES_NEW_SEEN_KEY). */
+  .new-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--new-badge-bg);
+    color: var(--new-badge-text);
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-style: italic;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  .new-badge[hidden] {
+    display: none;
   }
 
   .options-overlay-footer .overlay-button-stack {
@@ -5128,6 +5151,7 @@
         <div class="option-field" id="optNoteNames">
           <div class="opt-label-row">
             <label class="opt-label" for="noteNamingSelect">Note Names</label>
+            <span id="noteNamesNewBadge" class="new-badge"><span aria-hidden="true">✦</span> New</span>
             <button class="info-btn" type="button" data-info-key="noteNames" aria-label="Learn about Note Names">i</button>
           </div>
           <div class="opt-control temperament-control">
@@ -5328,9 +5352,9 @@
     </div>
       <div class="options-overlay-footer">
         <div class="overlay-button-stack">
-          <button id="keyboardShortcutsBtn" class="status-btn" type="button" data-info-key="keyboardShortcuts">Keyboard</button>
-          <button id="statusToggleBtn" class="status-btn" type="button">Status</button>
-          <button id="noteStatsToggleBtn" class="status-btn" type="button">Note Stats</button>
+          <button id="keyboardShortcutsBtn" class="status-btn overlay-footer-btn" type="button" data-info-key="keyboardShortcuts">Keyboard</button>
+          <button id="statusToggleBtn" class="status-btn overlay-footer-btn" type="button">Status</button>
+          <button id="noteStatsToggleBtn" class="status-btn overlay-footer-btn" type="button">Note Stats</button>
         </div>
       </div>
     </div>
@@ -5488,7 +5512,7 @@
     <div class="status-footer">
       <span class="status-footer-brand">Tonemap.Live</span>
       <span class="status-footer-state">Status OK</span>
-      <button id="whatsNewReopenBtn" class="status-btn" type="button" style="font-size:0.7rem;padding:0.2rem 0.6rem;">What's New</button>
+      <button id="whatsNewReopenBtn" class="status-btn overlay-footer-btn" type="button">What's New</button>
     </div>
   </div>
 </div>
@@ -5950,6 +5974,7 @@
   const accidentalModeInputs = Array.from(document.querySelectorAll('input[name="accidentalMode"]'));
   const noteNamingSelect = document.getElementById("noteNamingSelect");
   const noteNamesCustomBtn = document.getElementById("noteNamesCustomBtn");
+  const noteNamesNewBadge = document.getElementById("noteNamesNewBadge");
   const noteNamesEditor = document.getElementById("noteNamesEditor");
   const noteNamesEditorApply = document.getElementById("noteNamesEditorApply");
   const noteNamesEditorCancel = document.getElementById("noteNamesEditorCancel");
@@ -6472,6 +6497,8 @@
    * WHAT'S NEW OVERLAY
    *************/
   const WHATS_NEW_SEEN_KEY = "tonemap_whatsNewSeen";
+  // Set the first time Note Names is used; hides its "New" badge in Options.
+  const NOTE_NAMES_NEW_SEEN_KEY = "tonemap_noteNamesNewSeen";
 
   // Add one object per release. Keep only the latest 1-2 releases here;
   // full history lives in GitHub Releases.
@@ -6482,8 +6509,22 @@
         {
           title: "New Features",
           items: [
-            "Note Names: show notes as Do Re Mi (fixed Do), German (H/B), Cyrillic, Hebrew, Japanese ドレミ or Korean 도레미, or type your own with Customize Note Names. Find it in Options → Visual.",
+            "Note Names: show notes as Do Re Mi (fixed Do), German (H/B), Cyrillic, Hebrew, Japanese ドレミ or Korean 도레미, or type your own with Customize Note Names. Find it in Options → Note Names.",
             "Octave numbers: Standard (C4), French (Do3, where 440 Hz is La3), or Off."
+          ]
+        },
+        {
+          title: "Interface",
+          items: [
+            "Options is now grouped into Tuning, Note Names, Display and Microphone. Temperament (with Customize\u2026) is now in Tuning, and the level meter sits under Mic Gain.",
+            "A calmer look for Options, Colors and the Customize dialogs, in both light and dark themes.",
+            "Temperament Bar is now a Show / Hide choice, and Colors has a Cancel button."
+          ]
+        },
+        {
+          title: "Bug Fixes",
+          items: [
+            "Hiding the temperament bar with \u00d7 under Equal temperament now keeps it hidden after a reload."
           ]
         }
       ],
@@ -16512,8 +16553,18 @@
     });
   }
 
+  // The badge goes for good once Note Names has been used: the list or Customize.
+  function markNoteNamesNewSeen() {
+    if (noteNamesNewBadge) noteNamesNewBadge.hidden = true;
+    try { localStorage.setItem(NOTE_NAMES_NEW_SEEN_KEY, "1"); } catch (_) {}
+  }
+  try {
+    if (noteNamesNewBadge && localStorage.getItem(NOTE_NAMES_NEW_SEEN_KEY)) noteNamesNewBadge.hidden = true;
+  } catch (_) {}
+
   if (noteNamingSelect) {
     noteNamingSelect.addEventListener("change", () => {
+      markNoteNamesNewSeen();
       const value = noteNamingSelect.value;
       if (value === NOTE_NAMING_CUSTOM_ID && !currentSettings.customNoteNames) {
         // The editor decides whether Custom sticks; keep showing the previous naming until it does.
@@ -16526,7 +16577,10 @@
     });
   }
   if (noteNamesCustomBtn) {
-    noteNamesCustomBtn.addEventListener("click", () => openNoteNamesEditor());
+    noteNamesCustomBtn.addEventListener("click", () => {
+      markNoteNamesNewSeen();
+      openNoteNamesEditor();
+    });
   }
 
   if (noteNamesEditorRows) {
