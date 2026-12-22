@@ -1581,6 +1581,10 @@
     align-items: center;
     justify-content: center;
     transition: transform 0.1s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    /* Held down in Note View: no text selection or callout on phones. */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 
   .edge-btn:focus-visible {
@@ -7998,11 +8002,17 @@
     if (imageMessageEl) imageMessageEl.textContent = text || "";
   }
 
+  // The image's top row starts no higher than C8, so it stays in the playable octaves.
+  function getImageMaxRows(lowNoteName) {
+    const rowsToC8 = Math.floor((noteNameToMidiC("C8") - noteNameToMidiC(lowNoteName)) / 12) + 1;
+    return Math.min(getRangeLimitsForLow(lowNoteName).maxOctaves, rowsToC8);
+  }
+
   // Rows, low note, column widths and on-screen shape the image will be painted at.
   function getImageTargetLayout() {
     const options = Array.from(lowNoteSelect?.options || []).map(opt => opt.value);
     const pick = options.length
-      ? pickLowNoteForRows(options, IMAGE_EGG_WANTED_ROWS, name => getRangeLimitsForLow(name).maxOctaves)
+      ? pickLowNoteForRows(options, IMAGE_EGG_WANTED_ROWS, getImageMaxRows)
       : { lowNote: null, rows: IMAGE_EGG_WANTED_ROWS };
     const colFractions = getGridColumnWidths(gridLowestMidiC ?? 0);
     const w = noteGrid?.clientWidth || 0;
@@ -9731,10 +9741,9 @@
   const NOTE_VIEW_OCTAVE_JUMP_SEMITONES = 12;
   const NOTE_VIEW_OCTAVE_JUMP_HOLD_MS = 70;
   const NOTE_VIEW_MIN_SPAN_SEMITONES = 23;
-  const NOTE_VIEW_BALLOON_RADIUS = 40;        // Baseline size; actual radius is clamped below
   const NOTE_VIEW_BALLOON_RADIUS_MIN = 25;    // Floor radius so dots are visible (50px diameter)
   const NOTE_VIEW_BALLOON_RADIUS_MAX = 80;    // Ceiling to avoid covering the whole staff
-  const NOTE_VIEW_BALLOON_VERTICAL_DIVISOR = 1.0; // Smaller divisor = larger balloons
+  const NOTE_VIEW_BALLOON_SIZING_SEMITONES = 48; // Notes are sized as if this many semitones were shown
   const NOTE_VIEW_BALLOON_WIDTH_TAU = 10000;  // Inflation time constant (ms): controls how fast width grows
   const NOTE_VIEW_RIBBON_MIN_WIDTH_FACTOR = 0.8;
   const NOTE_VIEW_HORIZONTAL_MARGIN = 30;     // Margin when laying out from the right
@@ -9751,7 +9760,13 @@
   const NOTE_VIEW_MIN_TIMELINE_WIDTH_PX = 0;
   const NOTE_VIEW_VIRTUAL_BUFFER_PX = 260;
   const NOTE_VIEW_BALLOON_GAP_PX = 2;
-  const NOTE_VIEW_RIGHT_EXPANSION_RESERVE_FACTOR = 2;
+  const NOTE_VIEW_MS_PER_PX = 20;             // Time scale of rests and ribbons
+  const NOTE_VIEW_REST_MIN_MS = 50;           // Shorter gaps between notes are ignored
+  const NOTE_VIEW_REST_CAP_MS = 3000;         // Widest rest drawn; also the most a silence counts for
+  const NOTE_VIEW_RIGHT_MARGIN = 10;          // The newest note ends this far from the right edge
+  const NOTE_VIEW_EDGE_LINE_HEIGHT = 3;       // Line standing in for a note past the top or bottom
+  const NOTE_VIEW_EDGE_LINE_INSET = 1.5;
+  const NOTE_VIEW_EDGE_LINE_WIDTH_SHARE = 0.5;
   const NOTE_VIEW_SCROLL_LERP_FACTOR = 0.2; // fraction of remaining distance closed per frame (~60fps)
 
   const noteViewRenderState = {
@@ -9764,7 +9779,7 @@
     lastCanvasHeightCss: 0,
     lastDpr: 0,
     lastLayoutBalloonRadius: 0,
-    layoutRightEdge: 0,
+    lastDesiredWidthCss: 0,
     timelineWidthCss: NOTE_VIEW_MIN_TIMELINE_WIDTH_PX,
     isLive: true,
     autoFollowRightmostKey: null,
@@ -9826,58 +9841,67 @@
     noteViewRenderState.layoutDirty = true;
   }
 
+  // Notes are sized by the window, not by the range: widths follow the radius,
+  // so sizing by the range made the view zoom sideways as the range changed.
+  function getNoteViewBalloonRadius(containerHeight) {
+    return Math.max(NOTE_VIEW_BALLOON_RADIUS_MIN,
+      Math.min(NOTE_VIEW_BALLOON_RADIUS_MAX, containerHeight / NOTE_VIEW_BALLOON_SIZING_SEMITONES));
+  }
+
   function getBalloonHorizontalRadius(durMs, balloonRadius) {
     const widthFactor = 0.5 + 9.5 * (1 - Math.exp(-durMs / NOTE_VIEW_BALLOON_WIDTH_TAU));
     return balloonRadius * widthFactor;
   }
 
-  function rebuildNoteViewLayoutCache(balloonRadius, leftMargin, rightMargin, containerWidth) {
-    const layoutSegments = [];
-    let xLeft = leftMargin;
-    let previousNoteEndMs = null;
+  // The space drawn for a rest between two notes.
+  function getNoteViewRestPx(gapMs, style, balloonRadius) {
+    if (!(gapMs > NOTE_VIEW_REST_MIN_MS)) return 0;
+    const restPx = Math.min(gapMs, NOTE_VIEW_REST_CAP_MS) / NOTE_VIEW_MS_PER_PX;
+    return style === NOTE_VIEW_STYLE_RIBBONS ? restPx : Math.min(restPx, balloonRadius * 4);
+  }
 
-    for (let i = 0; i < noteViewRenderState.mergedSegments.length; i++) {
-      const seg = noteViewRenderState.mergedSegments[i];
-
-      // Add visual spacing for pauses/rests between notes (cap at max balloon width)
-      if (previousNoteEndMs !== null) {
-        const noteStartMs = seg.startMs || 0;
-        const gapMs = noteStartMs - previousNoteEndMs;
-        const minGapThreshold = 50; // Ignore tiny gaps
-        const maxGapPx = balloonRadius * 4; // Cap at 2× max balloon diameter
-
-        if (gapMs > minGapThreshold) {
-          const gapPx = gapMs / 20; // Same scale as segments (20ms = 1px)
-          const cappedGapPx = Math.min(gapPx, maxGapPx);
-          xLeft += cappedGapPx;
-        }
-      }
-      const noteEndMs = (seg.startMs || 0) + (seg.durMs || 0);
-      previousNoteEndMs = noteEndMs;
-
-      const horizontalRadius = getBalloonHorizontalRadius(seg.durMs, balloonRadius);
-      const xCenter = xLeft + horizontalRadius;
-      const xRight = xLeft + horizontalRadius * 2;
-      layoutSegments.push({
-        ...seg,
-        xLeft,
-        xCenter,
-        xRight,
-        horizontalRadius
-      });
-      xLeft = xRight + NOTE_VIEW_BALLOON_GAP_PX;
+  function getNoteViewNoteWidth(durMs, style, balloonRadius) {
+    if (style === NOTE_VIEW_STYLE_RIBBONS) {
+      return Math.max(durMs / NOTE_VIEW_MS_PER_PX, balloonRadius * NOTE_VIEW_RIBBON_MIN_WIDTH_FACTOR);
     }
-    noteViewRenderState.layoutSegments = layoutSegments;
-    noteViewRenderState.layoutRightEdge = layoutSegments.length
-      ? layoutSegments[layoutSegments.length - 1].xRight
-      : leftMargin;
-    noteViewRenderState.timelineWidthCss = Math.max(
-      containerWidth,
-      noteViewRenderState.layoutRightEdge + rightMargin,
-      NOTE_VIEW_MIN_TIMELINE_WIDTH_PX
-    );
-    noteViewRenderState.lastLayoutBalloonRadius = balloonRadius;
-    noteViewRenderState.layoutDirty = false;
+    return 2 * getBalloonHorizontalRadius(durMs, balloonRadius);
+  }
+
+  // Places the notes left to right. Both styles, the scroll width and the
+  // drawing all use this one result. Notes outside minMidi..maxMidi, which no
+  // Note View range can show, take no room: the rest runs on past them.
+  function layoutNoteViewNotes(notes, { style, balloonRadius, leftMargin, minMidi, maxMidi }) {
+    const laid = [];
+    let xLeft = leftMargin;
+    let rightEdge = leftMargin;
+    let previousEndMs = null;
+    for (const note of notes) {
+      if (note.midi < minMidi || note.midi > maxMidi) continue;
+      if (previousEndMs !== null) {
+        xLeft += getNoteViewRestPx(note.startMs - previousEndMs, style, balloonRadius);
+      }
+      previousEndMs = note.startMs + note.durMs;
+      const width = getNoteViewNoteWidth(note.durMs, style, balloonRadius);
+      rightEdge = xLeft + width;
+      laid.push({ ...note, xLeft, xCenter: xLeft + width / 2, xRight: rightEdge, width });
+      xLeft = rightEdge + NOTE_VIEW_BALLOON_GAP_PX;
+    }
+    return { laid, rightEdge };
+  }
+
+  // The line that stands in for a note past the top or bottom edge, or null
+  // while more of the note shows than the line would. y is the note's center.
+  function getNoteViewEdgeLine(xLeft, width, y, balloonRadius, plotHeight) {
+    const height = NOTE_VIEW_EDGE_LINE_HEIGHT;
+    const lineWidth = width * NOTE_VIEW_EDGE_LINE_WIDTH_SHARE;
+    const x = xLeft + (width - lineWidth) / 2;
+    if (plotHeight - (y - balloonRadius) < height) {
+      return { x, y: plotHeight - NOTE_VIEW_EDGE_LINE_INSET - height, width: lineWidth, height };
+    }
+    if (y + balloonRadius < height) {
+      return { x, y: NOTE_VIEW_EDGE_LINE_INSET, width: lineWidth, height };
+    }
+    return null;
   }
 
   function getNoteViewBackgroundColor() {
@@ -9944,7 +9968,8 @@
           endMs: segEnd,
           totalDurMs: segDur,
           weightedErrSum: entry.avgErrRatio * segDur,
-          weightedOffsetSum: entry.targetOffsetCents * segDur
+          weightedOffsetSum: entry.targetOffsetCents * segDur,
+          bands: [entry]
         };
         continue;
       }
@@ -9957,6 +9982,7 @@
         current.totalDurMs += segDur;
         current.weightedErrSum += entry.avgErrRatio * segDur;
         current.weightedOffsetSum += entry.targetOffsetCents * segDur;
+        current.bands.push(entry);
       } else {
         if (isNoteViewDrawableDuration(current.totalDurMs)) {
           mergedSegments.push({
@@ -9964,7 +9990,8 @@
             startMs: current.startMs,
             durMs: current.totalDurMs,
             avgErrRatio: current.totalDurMs > 0 ? current.weightedErrSum / current.totalDurMs : 0,
-            targetOffsetCents: current.totalDurMs > 0 ? current.weightedOffsetSum / current.totalDurMs : 0
+            targetOffsetCents: current.totalDurMs > 0 ? current.weightedOffsetSum / current.totalDurMs : 0,
+            bands: current.bands
           });
         }
         current = {
@@ -9973,7 +10000,8 @@
           endMs: segEnd,
           totalDurMs: segDur,
           weightedErrSum: entry.avgErrRatio * segDur,
-          weightedOffsetSum: entry.targetOffsetCents * segDur
+          weightedOffsetSum: entry.targetOffsetCents * segDur,
+          bands: [entry]
         };
       }
     }
@@ -9984,7 +10012,8 @@
         startMs: current.startMs,
         durMs: current.totalDurMs,
         avgErrRatio: current.totalDurMs > 0 ? current.weightedErrSum / current.totalDurMs : 0,
-        targetOffsetCents: current.totalDurMs > 0 ? current.weightedOffsetSum / current.totalDurMs : 0
+        targetOffsetCents: current.totalDurMs > 0 ? current.weightedOffsetSum / current.totalDurMs : 0,
+        bands: current.bands
       });
     }
 
@@ -10013,12 +10042,14 @@
     }
 
     const avgErrRatio = activeNoteInfo.accumErrWeighted / previewDurMs;
+    const targetOffsetCents = activeNoteInfo.targetOffsetCents ?? getTargetOffsetCents(previewMidi);
     return {
       midi: previewMidi,
       startMs: Math.max(0, noteViewActiveClockMs - previewDurMs),
       durMs: previewDurMs,
       avgErrRatio,
-      targetOffsetCents: activeNoteInfo.targetOffsetCents ?? getTargetOffsetCents(previewMidi),
+      targetOffsetCents,
+      bands: [{ durMs: previewDurMs, avgErrRatio, targetOffsetCents }],
       isPreview: true
     };
   }
@@ -14268,12 +14299,13 @@
     document.documentElement.style.setProperty("--grid-active-border", `${borderPx}px`);
   }
 
+  // Fully expanded, the grid always reaches B8, the top of Note View: its top
+  // row may start as high as B8.
+  const GRID_MAX_OCTAVES = 9;
   function getRangeLimitsForLow(lowNoteName) {
     const lowMidiC = noteNameToMidiC(lowNoteName);
-    const maxTopMidiC = noteNameToMidiC("C8");
-    const diffSemis = maxTopMidiC - lowMidiC;
-    let maxOctavesPossible = Math.floor(diffSemis / 12) + 1;
-    if (maxOctavesPossible > 8) maxOctavesPossible = 8;
+    const diffSemis = getAppMidiBounds().maxMidi - lowMidiC;
+    const maxOctavesPossible = Math.min(GRID_MAX_OCTAVES, Math.floor(diffSemis / 12) + 1);
     const minOctaves = 2;
     const maxOctaves = Math.max(minOctaves, maxOctavesPossible);
     return { minOctaves, maxOctaves };
@@ -14451,7 +14483,7 @@
     const lowMidiC = noteNameToMidiC(lowNoteName);
     gridLowestMidiC = lowMidiC;
 
-    const maxTopMidiC = noteNameToMidiC("C8");
+    const maxTopMidiC = getAppMidiBounds().maxMidi;
 
     const rows = [];
     for (let r = 0; r < numOct; r++) {
@@ -14635,10 +14667,12 @@
     currentSettings.noteViewRangeLinked = false;
     const changed = setNoteViewRangeBounds(nextLow, nextHigh, { persist: true });
     if (!changed) return;
-    rebuildAll({ preserveStain: true });
-    if (noteViewActive && noteViewCanvas) {
-      renderNoteView();
+    if (ensureGridCoversNoteViewRange()) {
+      rebuildAll({ preserveStain: true }); // also redraws Note View
+      return;
     }
+    updateRangeAlertsAndStatusPanel(null, running, false, false, false, getOutOfRangeHoldMs());
+    renderNoteView();
   }
 
   function updateEdgeControlStates({ rangeAlert = false, lowAlert = false } = {}) {
@@ -15348,58 +15382,6 @@
     noteViewResizeObserver.observe(noteViewContainer);
   }
 
-  function calculateRibbonsLayout(mergedNotes, leftMargin, rightMargin, balloonRadius) {
-    // Calculate cumulative width for Ribbons mode
-    let cumulativeX = leftMargin;
-    let maxX = leftMargin;
-    const minRibbonWidth = balloonRadius * NOTE_VIEW_RIBBON_MIN_WIDTH_FACTOR;
-    let previousNoteEndMs = null; // Track previous note end time for gap detection
-
-    for (let i = 0; i < mergedNotes.length; i++) {
-      const mergedNote = mergedNotes[i];
-      const { midi, startMs } = mergedNote;
-      const st = getMasterCellState(midi);
-      if (!st || !st.segments || st.segments.length === 0) continue;
-
-      const noteStartMs = startMs || 0;
-      const noteDurMs = mergedNote.durMs || 0;
-      const noteEndMs = noteStartMs + noteDurMs;
-
-      // Add visual spacing for pauses/rests between notes (up to 2 seconds)
-      if (previousNoteEndMs !== null) {
-        const gapMs = noteStartMs - previousNoteEndMs;
-        const minGapThreshold = 50; // Ignore tiny gaps
-        const maxGapMs = 4000; // Cap at 4 seconds
-
-        if (gapMs > minGapThreshold) {
-          const visualGapMs = Math.min(gapMs, maxGapMs);
-          const gapSpacing = visualGapMs / 20; // Same scale as segments (20ms = 1px)
-          cumulativeX += gapSpacing;
-        }
-      }
-      previousNoteEndMs = noteEndMs;
-
-      // Calculate natural ribbon width from segments
-      let naturalRibbonWidth = 0;
-      for (const seg of st.segments) {
-        const segStart = seg.startActiveMs ?? seg.startMs ?? 0;
-        const segEnd = segStart + (seg.durActiveMs ?? seg.durMs ?? 0);
-        if (segEnd > noteStartMs && segStart < noteEndMs) {
-          const segDurMs = seg.durActiveMs ?? seg.durMs ?? 0;
-          naturalRibbonWidth += segDurMs / 20;
-        }
-      }
-
-      // Apply minimum width (matches rendering logic)
-      const ribbonWidth = Math.max(naturalRibbonWidth, minRibbonWidth);
-
-      cumulativeX += ribbonWidth + NOTE_VIEW_BALLOON_GAP_PX;
-      maxX = cumulativeX;
-    }
-
-    return maxX + rightMargin;
-  }
-
   // Note View names fit their own balloon or ribbon: shrink to no less than
   // minScale, then cut the name with "…" (at least one character is kept).
   // measure(scale, text) gives the drawn width of the label at that scale.
@@ -15445,8 +15427,8 @@
     ctx.restore();
   }
 
-  function renderRibbonsNotes(ctx, mergedNotes, params) {
-    const { windowStart, windowEnd, scrollLeft, containerHeight, lowestMidi, verticalSpacing, balloonRadius, outlineColor } = params;
+  function renderRibbonsNotes(ctx, notes, params) {
+    const { scrollLeft, balloonRadius, outlineColor } = params;
 
     function addRoundedRectPath(pathCtx, x, y, width, height, radius) {
       const cornerRadius = Math.max(0, Math.min(radius, width / 2, height / 2));
@@ -15467,86 +15449,13 @@
       }
     }
 
-    const leftMargin = Math.max(NOTE_VIEW_HORIZONTAL_MARGIN, NOTE_VIEW_BALLOON_PADDING + balloonRadius);
-    let cumulativeX = leftMargin; // Track sequential horizontal position
-    let previousNoteEndMs = null; // Track previous note end time for gap detection
-
-    for (let i = 0; i < mergedNotes.length; i++) {
-      const mergedNote = mergedNotes[i];
-      const { midi, startMs } = mergedNote;
-      const st = getMasterCellState(midi);
-      if (!st || !st.segments || st.segments.length === 0) continue;
-
-      // Find all segments that overlap with this merged note's time range
-      const noteStartMs = startMs || 0;
-      const noteDurMs = mergedNote.durMs || 0;
-      const noteEndMs = noteStartMs + noteDurMs;
-
-      // Add visual spacing for pauses/rests between notes (up to 2 seconds)
-      if (previousNoteEndMs !== null) {
-        const gapMs = noteStartMs - previousNoteEndMs;
-        const minGapThreshold = 50; // Ignore tiny gaps
-        const maxGapMs = 4000; // Cap at 4 seconds
-
-        if (gapMs > minGapThreshold) {
-          const visualGapMs = Math.min(gapMs, maxGapMs);
-          const gapSpacing = visualGapMs / 20; // Same scale as segments (20ms = 1px)
-          cumulativeX += gapSpacing;
-        }
-      }
-      previousNoteEndMs = noteEndMs;
-
-      const yPos = containerHeight - ((midi - lowestMidi) * verticalSpacing + verticalSpacing / 2);
+    for (const note of notes) {
+      const { midi, durMs, width: ribbonWidth, yPos } = note;
+      const relevantSegments = note.bands;
       const verticalRadius = balloonRadius;
-
-      // Collect segments within this note's time range
-      const relevantSegments = [];
-      for (const seg of st.segments) {
-        const segStart = seg.startActiveMs ?? seg.startMs ?? 0;
-        const segEnd = segStart + (seg.durActiveMs ?? seg.durMs ?? 0);
-        if (segEnd > noteStartMs && segStart < noteEndMs) {
-          relevantSegments.push({
-            ...seg,
-            segStartMs: segStart,
-            segEndMs: segEnd
-          });
-        }
-      }
-
-      if (relevantSegments.length === 0) continue;
-
-      // Sort by time
-      relevantSegments.sort((a, b) => a.segStartMs - b.segStartMs);
-
-      // Calculate natural ribbon width from segments
-      let naturalRibbonWidth = 0;
-      for (const seg of relevantSegments) {
-        const segDurMs = seg.durActiveMs ?? seg.durMs ?? 0;
-        naturalRibbonWidth += segDurMs / 20; // 40ms = 2px, 80ms = 4px
-      }
-
-      // Apply minimum width (use radius, not diameter)
-      const minRibbonWidth = balloonRadius * NOTE_VIEW_RIBBON_MIN_WIDTH_FACTOR;
-      const ribbonWidth = Math.max(naturalRibbonWidth, minRibbonWidth);
-
-      // Calculate scaling factor for segments if below minimum
-      const segmentScale = naturalRibbonWidth < minRibbonWidth
-        ? minRibbonWidth / naturalRibbonWidth
-        : 1.0;
-
-      // Check viewport culling using absolute timeline positions
-      const ribbonAbsoluteStart = cumulativeX;
-      const ribbonAbsoluteEnd = cumulativeX + ribbonWidth;
-
-      // Skip if outside viewport (compare absolute positions)
-      if (ribbonAbsoluteEnd < windowStart || ribbonAbsoluteStart > windowEnd) {
-        cumulativeX += ribbonWidth + NOTE_VIEW_BALLOON_GAP_PX;
-        continue;
-      }
-
-      // Convert to screen positions for rendering
-      const ribbonStartX = cumulativeX - scrollLeft;
-      const ribbonEndX = ribbonStartX + ribbonWidth;
+      const ribbonStartX = note.xLeft - scrollLeft;
+      // Short notes are drawn at a minimum width: stretch their bands to fill it.
+      const segmentScale = ribbonWidth / (durMs / NOTE_VIEW_MS_PER_PX);
 
       // Draw color bands - use gradient for ≤8 segments, discrete bands for >8
       const borderWidth = 2;
@@ -15575,8 +15484,7 @@
 
         for (let i = 0; i < relevantSegments.length; i++) {
           const seg = relevantSegments[i];
-          const segDurMs = seg.durActiveMs ?? seg.durMs ?? 0;
-          const naturalBandWidth = segDurMs / 20;
+          const naturalBandWidth = seg.durMs / NOTE_VIEW_MS_PER_PX;
           const bandWidth = naturalBandWidth * segmentScale * horizontalInsetScale;
 
           const targetOffset = getTargetOffsetCents(midi);
@@ -15612,8 +15520,7 @@
         let targetX = ribbonStartX + bandInset; // Track fractional position
 
         for (const seg of relevantSegments) {
-          const segDurMs = seg.durActiveMs ?? seg.durMs ?? 0;
-          const naturalBandWidth = segDurMs / 20;
+          const naturalBandWidth = seg.durMs / NOTE_VIEW_MS_PER_PX;
           const bandWidth = naturalBandWidth * segmentScale * horizontalInsetScale;
 
           const targetOffset = getTargetOffsetCents(midi);
@@ -15695,9 +15602,6 @@
       // Reset shadow for border drawing
       ctx.shadowColor = "transparent";
       ctx.shadowBlur = 0;
-
-      // Move to next position (add gap between notes)
-      cumulativeX += ribbonWidth + NOTE_VIEW_BALLOON_GAP_PX;
     }
   }
 
@@ -15722,82 +15626,35 @@
     const highestMidi = noteViewRange.high;
     const numPitches = highestMidi - lowestMidi + 1;
     const verticalSpacing = containerHeight / Math.max(numPitches, 1);
-    const radiusCandidate = verticalSpacing / NOTE_VIEW_BALLOON_VERTICAL_DIVISOR;
-    const balloonRadius = Math.max(
-      NOTE_VIEW_BALLOON_RADIUS_MIN,
-      Math.min(NOTE_VIEW_BALLOON_RADIUS_MAX, radiusCandidate || NOTE_VIEW_BALLOON_RADIUS)
-    );
+    const balloonRadius = getNoteViewBalloonRadius(containerHeight);
 
     // Calculate horizontal layout / full timeline width
     const leftMargin = Math.max(NOTE_VIEW_HORIZONTAL_MARGIN, NOTE_VIEW_BALLOON_PADDING + balloonRadius);
     const noteViewStyle = currentSettings.noteViewStyle || NOTE_VIEW_STYLE_DEFAULT;
 
-    // Ribbons mode needs minimal right margin since they grow linearly and predictably
-    // Balloons need more reserve space for asymptotic expansion
-    const rightMargin = noteViewStyle === NOTE_VIEW_STYLE_RIBBONS
-      ? NOTE_VIEW_BALLOON_PADDING  // Just 10px for ribbons
-      : leftMargin + balloonRadius * NOTE_VIEW_RIGHT_EXPANSION_RESERVE_FACTOR;
-
+    // The note being played is laid out with the stored ones, so it follows
+    // the same rules. The result is kept until the notes or their size change.
+    const previewSegment = getActiveNotePreviewSegment();
     if (
+      previewSegment ||
       noteViewRenderState.layoutDirty ||
       Math.abs(noteViewRenderState.lastLayoutBalloonRadius - balloonRadius) > 0.001
     ) {
-      if (noteViewStyle === NOTE_VIEW_STYLE_RIBBONS) {
-        // Ribbons mode - calculate cumulative width
-        const ribbonsWidth = calculateRibbonsLayout(noteViewRenderState.mergedSegments, leftMargin, rightMargin, balloonRadius);
-        noteViewRenderState.timelineWidthCss = Math.max(ribbonsWidth, NOTE_VIEW_MIN_TIMELINE_WIDTH_PX);
-        noteViewRenderState.layoutDirty = false;
-        noteViewRenderState.lastLayoutBalloonRadius = balloonRadius;
-      } else {
-        // Balloons mode - use existing layout cache
-        rebuildNoteViewLayoutCache(balloonRadius, leftMargin, rightMargin, containerWidth);
-      }
+      const { minMidi, maxMidi } = getAppMidiBounds();
+      const notes = previewSegment
+        ? [...noteViewRenderState.mergedSegments, previewSegment]
+        : noteViewRenderState.mergedSegments;
+      const { laid, rightEdge } = layoutNoteViewNotes(notes, {
+        style: noteViewStyle, balloonRadius, leftMargin, minMidi, maxMidi
+      });
+      noteViewRenderState.layoutSegments = laid;
+      noteViewRenderState.timelineWidthCss = rightEdge + NOTE_VIEW_RIGHT_MARGIN;
+      noteViewRenderState.lastLayoutBalloonRadius = balloonRadius;
+      // The live note is only in this frame's layout.
+      noteViewRenderState.layoutDirty = !!previewSegment;
     }
-
-    const previewSegment = getActiveNotePreviewSegment();
-    let previewLayout = null;
-    let rightmostSeg = null;
-
-    if (noteViewStyle === NOTE_VIEW_STYLE_RIBBONS) {
-      // Ribbons mode - find rightmost from mergedSegments
-      const lastMerged = noteViewRenderState.mergedSegments[noteViewRenderState.mergedSegments.length - 1];
-      rightmostSeg = previewSegment || lastMerged || null;
-
-      // Recalculate Ribbons width including preview if present
-      if (previewSegment) {
-        const ribbonsWidthWithPreview = calculateRibbonsLayout(
-          [...noteViewRenderState.mergedSegments, previewSegment],
-          leftMargin,
-          rightMargin,
-          balloonRadius
-        );
-        noteViewRenderState.timelineWidthCss = Math.max(ribbonsWidthWithPreview, NOTE_VIEW_MIN_TIMELINE_WIDTH_PX);
-      }
-    } else {
-      // Balloons mode - use existing layout logic
-      if (previewSegment) {
-        const prevRight = noteViewRenderState.layoutRightEdge;
-        const xLeft = noteViewRenderState.layoutSegments.length
-          ? prevRight + NOTE_VIEW_BALLOON_GAP_PX
-          : leftMargin;
-        const horizontalRadius = getBalloonHorizontalRadius(previewSegment.durMs, balloonRadius);
-        const xCenter = xLeft + horizontalRadius;
-        const xRight = xLeft + horizontalRadius * 2;
-        previewLayout = {
-          ...previewSegment,
-          xLeft,
-          xCenter,
-          xRight,
-          horizontalRadius
-        };
-        noteViewRenderState.timelineWidthCss = Math.max(
-          noteViewRenderState.timelineWidthCss,
-          xRight + rightMargin,
-          NOTE_VIEW_MIN_TIMELINE_WIDTH_PX
-        );
-      }
-      rightmostSeg = previewLayout || noteViewRenderState.layoutSegments[noteViewRenderState.layoutSegments.length - 1] || null;
-    }
+    const layoutSegments = noteViewRenderState.layoutSegments;
+    const rightmostSeg = layoutSegments[layoutSegments.length - 1] || null;
 
     const desiredWidthCss = Math.max(
       noteViewRenderState.timelineWidthCss,
@@ -15842,6 +15699,38 @@
     const bgColor = getNoteViewBackgroundColor();
     ctx.fillStyle = bgColor;
     ctx.fillRect(0, 0, containerWidth, containerHeight);
+
+    // Scroll first, so that this frame already shows the newest note.
+    if (running && !noteViewRenderState.isLive) {
+      noteViewRenderState.isLive = true;
+    }
+
+    if (noteViewRenderState.isLive || running) {
+      const targetScroll = Math.max(0, desiredWidthCss - containerWidth);
+      if (running || needsResize || desiredWidthCss !== noteViewRenderState.lastDesiredWidthCss) {
+        // With the mic off nothing redraws until the next change, so a new
+        // layout (a range step, a resize) goes straight to the newest note.
+        noteViewRenderState.scrollLerpX = targetScroll;
+      } else {
+        // Initialise lerp position from current scroll if not yet set
+        if (noteViewRenderState.scrollLerpX == null) {
+          noteViewRenderState.scrollLerpX = noteViewContainer.scrollLeft;
+        }
+        // Advance toward target each frame for smooth scroll without browser smooth-scroll
+        noteViewRenderState.scrollLerpX +=
+          (targetScroll - noteViewRenderState.scrollLerpX) * NOTE_VIEW_SCROLL_LERP_FACTOR;
+        // Snap when very close to avoid endless sub-pixel updates
+        if (Math.abs(noteViewRenderState.scrollLerpX - targetScroll) < 0.5) {
+          noteViewRenderState.scrollLerpX = targetScroll;
+        }
+      }
+      const scrollPos = Math.round(noteViewRenderState.scrollLerpX);
+      noteViewRenderState.programmaticScrollLeft = scrollPos;
+      noteViewContainer.scrollLeft = scrollPos;
+      noteViewLastObservedScrollLeft = scrollPos;
+    }
+    noteViewRenderState.lastDesiredWidthCss = desiredWidthCss;
+
     const scrollLeft = noteViewContainer.scrollLeft;
     const windowStart = Math.max(0, scrollLeft - NOTE_VIEW_VIRTUAL_BUFFER_PX);
     const windowEnd = Math.min(desiredWidthCss, scrollLeft + containerWidth + NOTE_VIEW_VIRTUAL_BUFFER_PX);
@@ -15869,32 +15758,31 @@
     }
     ctx.restore();
 
+    // A note past the top or bottom edge becomes a line there.
+    const visibleNotes = [];
+    const edgeLines = [];
+    for (const seg of layoutSegments) {
+      if (seg.xRight < windowStart || seg.xLeft > windowEnd) continue;
+      const yPos = containerHeight - ((seg.midi - lowestMidi) * verticalSpacing + verticalSpacing / 2);
+      const line = getNoteViewEdgeLine(seg.xLeft - scrollLeft, seg.width, yPos, balloonRadius, containerHeight);
+      if (line) edgeLines.push(line);
+      else visibleNotes.push({ ...seg, yPos });
+    }
+
     if (noteViewStyle === NOTE_VIEW_STYLE_RIBBONS) {
       // Ribbons mode - render with color bands showing intonation over time
-      // Use mergedSegments directly (Ribbons don't use layoutSegments)
-      renderRibbonsNotes(ctx, noteViewRenderState.mergedSegments, {
-        windowStart,
-        windowEnd,
+      renderRibbonsNotes(ctx, visibleNotes, {
         scrollLeft,
-        containerHeight,
-        lowestMidi,
-        verticalSpacing,
         balloonRadius,
         outlineColor: noteViewThemeStyles.outlineColor
       });
     } else {
       // Balloons mode - render with single average color
-      const drawSegments = previewLayout
-        ? [...noteViewRenderState.layoutSegments, previewLayout]
-        : noteViewRenderState.layoutSegments;
       const balloonLabels = [];
 
-      for (let i = 0; i < drawSegments.length; i++) {
-        const seg = drawSegments[i];
-        if (seg.xRight < windowStart || seg.xLeft > windowEnd) continue;
-
-        const { midi, avgErrRatio, targetOffsetCents, durMs, xCenter, horizontalRadius } = seg;
-        const yPos = containerHeight - ((midi - lowestMidi) * verticalSpacing + verticalSpacing / 2);
+      for (const seg of visibleNotes) {
+        const { midi, avgErrRatio, targetOffsetCents, durMs, xCenter, yPos } = seg;
+        const horizontalRadius = seg.width / 2;
         const verticalRadius = balloonRadius;
         const xPos = xCenter - scrollLeft;
 
@@ -16015,32 +15903,19 @@
       ctx.shadowBlur = 0;
     }
 
-    if (running && !noteViewRenderState.isLive) {
-      noteViewRenderState.isLive = true;
+    // Lines with rounded ends, drawn as strokes with round caps.
+    ctx.save();
+    ctx.strokeStyle = noteViewThemeStyles.outlineColor;
+    ctx.lineWidth = NOTE_VIEW_EDGE_LINE_HEIGHT;
+    ctx.lineCap = "round";
+    for (const line of edgeLines) {
+      const capRadius = line.height / 2;
+      ctx.beginPath();
+      ctx.moveTo(line.x + capRadius, line.y + capRadius);
+      ctx.lineTo(line.x + line.width - capRadius, line.y + capRadius);
+      ctx.stroke();
     }
-
-    if (noteViewRenderState.isLive || running) {
-      const targetScroll = Math.max(0, desiredWidthCss - containerWidth);
-      if (running) {
-        noteViewRenderState.scrollLerpX = targetScroll;
-      } else {
-        // Initialise lerp position from current scroll if not yet set
-        if (noteViewRenderState.scrollLerpX == null) {
-          noteViewRenderState.scrollLerpX = noteViewContainer.scrollLeft;
-        }
-        // Advance toward target each frame for smooth scroll without browser smooth-scroll
-        noteViewRenderState.scrollLerpX +=
-          (targetScroll - noteViewRenderState.scrollLerpX) * NOTE_VIEW_SCROLL_LERP_FACTOR;
-        // Snap when very close to avoid endless sub-pixel updates
-        if (Math.abs(noteViewRenderState.scrollLerpX - targetScroll) < 0.5) {
-          noteViewRenderState.scrollLerpX = targetScroll;
-        }
-      }
-      const scrollPos = Math.round(noteViewRenderState.scrollLerpX);
-      noteViewRenderState.programmaticScrollLeft = scrollPos;
-      noteViewContainer.scrollLeft = scrollPos;
-      noteViewLastObservedScrollLeft = scrollPos;
-    }
+    ctx.restore();
   }
 
   function renderHeatmap() {
@@ -16516,8 +16391,13 @@
     let aboveNow = false;
     const holdMs = outOfRangeHoldMs ?? ATTACK_SPEED_DEFAULT_MS;
 
+    // Note View has its own range, which can be narrower than the grid's.
+    const range = noteViewActive
+      ? getNoteViewRangeBounds()
+      : { low: gridLowestMidiC, high: gridHighestMidiLastNote };
+
     if (activeMidi != null) {
-      if (activeMidi < gridLowestMidiC) {
+      if (activeMidi < range.low) {
         if (lowOutOfRangeStart == null) {
           lowOutOfRangeStart = t;
         }
@@ -16525,7 +16405,7 @@
         if (t - lowOutOfRangeStart >= holdMs) {
           belowNow = true;
         }
-      } else if (activeMidi > gridHighestMidiLastNote) {
+      } else if (activeMidi > range.high) {
         lowOutOfRangeStart = null;
         if (highOutOfRangeStart == null) {
           highOutOfRangeStart = t;
@@ -16910,7 +16790,7 @@
       // Advance active clock during silence up to a short cap,
       // but only after at least one note has been painted.
       if (dtMs > 0 && running && noteViewHasPaintedNote) {
-        const silentAdvanceCapMs = 3000;
+        const silentAdvanceCapMs = NOTE_VIEW_REST_CAP_MS;
         const remaining = Math.max(0, silentAdvanceCapMs - silentAdvanceAccumMs);
         if (remaining > 0) {
           const add = Math.min(dtMs, remaining);
@@ -17379,33 +17259,80 @@
     });
   }
 
-  if (rangeGrowBtn) {
-    rangeGrowBtn.addEventListener("click", () => {
-      setRangeByStep(1);
-    });
-    addTouchBlur(rangeGrowBtn);
+  const RANGE_HOLD_DELAY_MS = 400;
+  const RANGE_HOLD_INTERVAL_MS = 1000 / 6;
+
+  // Runs step() while a button is held. A quick press is left to the click
+  // event; takeClick() is true when the click only ends a hold.
+  function createHoldRepeat({ step, canStep, delayMs, intervalMs, setTimer, clearTimer }) {
+    let timer = null;
+    let stepped = false;
+    const stop = () => {
+      if (timer !== null) clearTimer(timer);
+      timer = null;
+    };
+    const tick = () => {
+      timer = null;
+      if (!canStep()) return;
+      stepped = true;
+      step();
+      if (canStep()) timer = setTimer(tick, intervalMs);
+    };
+    return {
+      start() {
+        stop();
+        stepped = false;
+        if (canStep()) timer = setTimer(tick, delayMs);
+      },
+      stop,
+      takeClick() {
+        stop();
+        const endsHold = stepped;
+        stepped = false;
+        return endsHold;
+      }
+    };
   }
 
-  if (rangeShrinkBtn) {
-    rangeShrinkBtn.addEventListener("click", () => {
-      setRangeByStep(-1);
+  // In Note View a held range button keeps stepping. In the grid it stays at
+  // one octave per press.
+  function bindRangeButton(btn, step) {
+    const hold = createHoldRepeat({
+      step,
+      canStep: () => noteViewActive && !btn.disabled,
+      delayMs: RANGE_HOLD_DELAY_MS,
+      intervalMs: RANGE_HOLD_INTERVAL_MS,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: id => clearTimeout(id)
     });
-    addTouchBlur(rangeShrinkBtn);
+    btn.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || event.ctrlKey || !event.isPrimary) return;
+      // Touch pointers stick to the button they started on: let go, so that
+      // sliding off it counts as leaving.
+      if (btn.hasPointerCapture?.(event.pointerId)) btn.releasePointerCapture(event.pointerId);
+      hold.start();
+    });
+    btn.addEventListener("pointerleave", hold.stop);
+    // On window: a button that has just disabled itself may not get these.
+    window.addEventListener("pointerup", hold.stop);
+    window.addEventListener("pointercancel", hold.stop);
+    window.addEventListener("blur", hold.stop);
+    document.addEventListener("visibilitychange", hold.stop);
+    btn.addEventListener("contextmenu", event => {
+      if (noteViewActive) event.preventDefault(); // long press on a phone
+    });
+    btn.addEventListener("click", event => {
+      // Keyboard and shortcut clicks (detail 0) are never the end of a hold.
+      if (event.detail !== 0 && hold.takeClick()) return;
+      step();
+    });
+    addTouchBlur(btn);
   }
 
-  if (lowNoteUpBtn) {
-    lowNoteUpBtn.addEventListener("click", () => {
-      shiftLowNote(1);
-    });
-    addTouchBlur(lowNoteUpBtn);
-  }
-
-  if (lowNoteDownBtn) {
-    lowNoteDownBtn.addEventListener("click", () => {
-      shiftLowNote(-1);
-    });
-    addTouchBlur(lowNoteDownBtn);
-  }
+  if (rangeGrowBtn) bindRangeButton(rangeGrowBtn, () => setRangeByStep(1));
+  if (rangeShrinkBtn) bindRangeButton(rangeShrinkBtn, () => setRangeByStep(-1));
+  if (lowNoteUpBtn) bindRangeButton(lowNoteUpBtn, () => shiftLowNote(1));
+  if (lowNoteDownBtn) bindRangeButton(lowNoteDownBtn, () => shiftLowNote(-1));
 
   function openPaletteColor(which) {
     const map = {
