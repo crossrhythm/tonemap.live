@@ -4317,6 +4317,12 @@
     min-width: 0;
   }
 
+  /* --label-squeeze narrows the letters of a label that does not fit, before
+     --label-fit makes it smaller (fitGridLabels). */
+  .grid-surface.labels-fitted .note-label {
+    transform: scaleX(var(--label-squeeze, 1));
+  }
+
   .grid-cell.visited {
     color: var(--grid-text-on);
   }
@@ -4366,10 +4372,13 @@
     font-size: calc(var(--label-fit, 1) * 1em);
   }
 
-  /* Still too wide at the smallest size: a trailing ♯/♭ moves to a second line
+  /* A tight label: a trailing ♯/♭ and the octave number move to a second line,
      and the name is cut with "…" if it still does not fit. */
   .grid-cell .note-label.label-stacked {
-    max-width: 100%;
+    /* The cell less 1px each side (this is the last step before a name is cut),
+       before the letters are narrowed to 0.8 (LABEL_MIN_SQUEEZE). */
+    max-width: calc((100% - 2px) / 0.8);
+    flex-shrink: 0; /* or the cell would hold it to its own width */
     min-width: 0;
   }
 
@@ -4392,12 +4401,12 @@
     margin: -0.1em 0;
   }
 
-  .grid-cell .note-label .note-acc {
+  .grid-cell .note-label .note-second {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 0.05em;
     margin-top: 0.05em;
-  }
-
-  .grid-cell .note-label.label-stacked sup {
-    flex-shrink: 0;
   }
 
   .grid-cell .note-label sup {
@@ -4405,6 +4414,12 @@
     line-height: 1;
     position: relative;
     top: -0.1em;
+  }
+
+  /* On the second line the octave number has room to be easier to read. */
+  .grid-cell .note-label .note-second sup {
+    font-size: 0.7em;
+    top: 0;
   }
 
   .grid-cell .note-label .flat-sym {
@@ -9468,9 +9483,9 @@
     return rtl ? "\u2067" + text + "\u2069" : text;
   }
 
-  // stacked: the layout for a label too wide for its cell even at the smallest
-  // size. The name gets its own box (so it can end in "…") and a trailing ♯/♭
-  // goes on a second line below it.
+  // stacked: the two-line layout for a label too wide for its cell. The name
+  // gets the first line to itself (in its own box, so it can end in "…"); a
+  // trailing ♯/♭ and the octave number share the second, always in that order.
   function noteLabelHtml(name, octaveText, rtl, { stacked = false } = {}) {
     const escape = (text) => String(text)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -9479,15 +9494,14 @@
     let html;
     if (stacked) {
       const { base, accidental } = splitNoteName(name);
-      const inner = '<span class="note-base">' + escape(base) + "</span>" +
-        (accidental ? '<span class="note-acc">' + escape(accidental) + "</span>" : "");
-      html = rtl
-        ? '<bdi dir="rtl" class="note-stack">' + inner + "</bdi>"
-        : '<span class="note-stack">' + inner + "</span>";
-    } else {
-      html = escape(name);
-      if (rtl) html = '<bdi dir="rtl">' + html + "</bdi>";
+      const second = escape(accidental) + (octaveText !== "" ? "<sup>" + octaveText + "</sup>" : "");
+      return '<span class="note-stack">' +
+        (rtl ? '<bdi dir="rtl" class="note-base">' + escape(base) + "</bdi>"
+             : '<span class="note-base">' + escape(base) + "</span>") +
+        (second ? '<span class="note-second">' + second + "</span>" : "") + "</span>";
     }
+    html = escape(name);
+    if (rtl) html = '<bdi dir="rtl">' + html + "</bdi>";
     if (octaveText !== "") html += "<sup>" + octaveText + "</sup>";
     return html;
   }
@@ -9559,6 +9573,17 @@
     const scale = availableWidth / textWidth;
     if (scale >= floor) return { scale, overflow: false };
     return { scale: floor, overflow: true };
+  }
+
+  // A note name that does not fit narrows its letters first, to no less than
+  // this share of their width; only then does its size drop. Used by the grid
+  // and Note View.
+  const LABEL_MIN_SQUEEZE = 0.8;
+
+  // How much a label textWidth wide must narrow to fit: 1 = not at all.
+  function labelSqueeze(textWidth, availableWidth) {
+    if (!(textWidth > 0) || !(availableWidth > 0)) return 1;
+    return Math.max(LABEL_MIN_SQUEEZE, Math.min(1, availableWidth / textWidth));
   }
 
   const OVERLAY_QUOTES = [
@@ -9715,6 +9740,9 @@
   const NOTE_VIEW_HORIZONTAL_MARGIN = 30;     // Margin when laying out from the right
   const NOTE_VIEW_BALLOON_PADDING = 10;       // Horizontal padding between balloons
   const NOTE_VIEW_TEXT_COLOR = "white";
+  const NOTE_VIEW_NAME_MIN_PX = 7;            // Names shrink to this size before being cut with "…"
+  const NOTE_VIEW_NAME_WIDTH_SHARE = 0.86;    // Share of a balloon's width its name may use
+  const NOTE_VIEW_STACKED_NAME_FACTOR = 0.45; // Largest two-line name in a balloon (× radius)
   const NOTE_VIEW_MERGE_GAP_TOLERANCE_MS = 150;
   const SEGMENT_RETENTION_SAFETY_MARGIN_MS = 5000;
   const SEGMENT_RETENTION_UNLIMITED_CEILING_MS = 10 * 60 * 1000;
@@ -11268,6 +11296,7 @@
       if (!label) continue;
       label.classList.remove("label-stacked");
       label.style.removeProperty("--label-fit");
+      label.style.removeProperty("--label-squeeze");
       label.innerHTML = gridLabelHtml(Number(midi));
     }
     scheduleGridLabelFit();
@@ -11281,10 +11310,16 @@
   // Only when a column would widen by more than GRID_COLUMN_STRETCH_LIMIT, or
   // the grid would no longer fit, do the columns go back to their own shares
   // (the widths the temperament gives them); then each label wider than its
-  // own cell is shrunk by itself (to no less than 0.7), and one still too wide
-  // gets the stacked layout (♯/♭ on a second line, then "…"). A long name
+  // own cell is narrowed by itself (to no less than LABEL_MIN_SQUEEZE), then
+  // shrunk (to no less than GRID_LABEL_MIN_SCALE). One that would drop below
+  // GRID_LABEL_STACK_SCALE on one line moves its ♯/♭ and octave number to a
+  // second line instead, which leaves the name more width; a name still too
+  // wide at the smallest size ends in "…". A long name
   // never changes the size of any other label.
   const GRID_COLUMN_STRETCH_LIMIT = 1.35;
+  const GRID_LABEL_MIN_SCALE = 0.6; // about 8px on a phone, as in Note View
+  const GRID_LABEL_STACK_SCALE = 0.75; // also the largest a two-line label gets
+  const GRID_LABEL_MARGIN_PX = 2; // each side of a fitted label
   let gridLabelFitFrame = 0;
 
   function fitGridLabels() {
@@ -11302,6 +11337,7 @@
         label.innerHTML = gridLabelHtml(Number(midi));
       }
       label.style.removeProperty("--label-fit");
+      label.style.removeProperty("--label-squeeze");
       items.push({ midi: Number(midi), cell, label });
     }
     // ...then the reads, so layout is computed once per step. A hidden grid
@@ -11316,16 +11352,57 @@
     });
     if (!stretched && noteGrid.scrollWidth <= gridWidth + 1) return;
     noteGrid.classList.add("labels-fitted");
+    // Unrounded widths (clientWidth is a whole number), so that a stacked label
+    // is given exactly the width it was measured for.
     for (const item of items) {
-      item.fit = fitLabelScale(item.label.getBoundingClientRect().width, item.cell.clientWidth);
+      item.room = item.cell.getBoundingClientRect().width - (item.cell.offsetWidth - item.cell.clientWidth) -
+        2 * GRID_LABEL_MARGIN_PX;
+      item.width = item.label.getBoundingClientRect().width;
+      item.fit = fitLabelScale(item.width * LABEL_MIN_SQUEEZE, item.room, GRID_LABEL_MIN_SCALE);
     }
     // ...then the writes for the few labels that do not fit.
-    for (const { midi, label, fit } of items) {
-      if (fit.scale < 1) label.style.setProperty("--label-fit", String(Math.floor(fit.scale * 1000) / 1000));
-      if (fit.overflow) {
-        label.classList.add("label-stacked");
-        label.innerHTML = gridLabelHtml(midi, { stacked: true });
+    const setFit = (label, scale, squeeze) => {
+      const set = (name, value) => {
+        if (value < 1) label.style.setProperty(name, String(Math.floor(value * 1000) / 1000));
+        else label.style.removeProperty(name);
+      };
+      set("--label-fit", scale);
+      set("--label-squeeze", squeeze);
+    };
+    const setOneLine = ({ label, width, room, fit }) => setFit(label, fit.scale, labelSqueeze(width * fit.scale, room));
+    // One for all octaves of a note, so that a column never mixes the layouts.
+    const tightNotes = new Set(items
+      .filter((item) => item.fit.scale < GRID_LABEL_STACK_SCALE)
+      .map((item) => item.midi % 12));
+    const stacked = [];
+    for (const item of items) {
+      if (!tightNotes.has(item.midi % 12)) {
+        setOneLine(item);
+        continue;
       }
+      item.label.classList.add("label-stacked");
+      item.label.innerHTML = gridLabelHtml(item.midi, { stacked: true });
+      item.label.style.maxWidth = "none"; // measured whole, not cut with "…"
+      setFit(item.label, GRID_LABEL_STACK_SCALE, 1);
+      stacked.push(item);
+    }
+    // Two-line labels are measured in that layout, then fitted the same way.
+    for (const item of stacked) {
+      const box = item.label.getBoundingClientRect();
+      item.stackedWidth = box.width;
+      item.tooTall = box.height > item.cell.clientHeight;
+    }
+    for (const item of stacked) {
+      const { midi, label, room, stackedWidth } = item;
+      label.style.removeProperty("max-width");
+      if (item.tooTall && !item.fit.overflow) {
+        label.classList.remove("label-stacked");
+        label.innerHTML = gridLabelHtml(midi);
+        setOneLine(item);
+        continue;
+      }
+      const fit = fitLabelScale(stackedWidth * LABEL_MIN_SQUEEZE, room, GRID_LABEL_MIN_SCALE / GRID_LABEL_STACK_SCALE);
+      setFit(label, GRID_LABEL_STACK_SCALE * fit.scale, labelSqueeze(stackedWidth * fit.scale, room));
     }
   }
 
@@ -15323,12 +15400,11 @@
     return maxX + rightMargin;
   }
 
-  // Note View names fit their own balloon or ribbon the way grid labels fit
-  // their cells (fitLabelScale): shrink by itself to no less than 0.7, then cut
-  // the name with "…" (at least one character is kept). measure(scale, text)
-  // gives the drawn width of the label with that name text at that scale.
-  function fitNoteViewName(text, availableWidth, measure) {
-    const fit = fitLabelScale(measure(1, text), availableWidth);
+  // Note View names fit their own balloon or ribbon: shrink to no less than
+  // minScale, then cut the name with "…" (at least one character is kept).
+  // measure(scale, text) gives the drawn width of the label at that scale.
+  function fitNoteViewName(text, availableWidth, measure, minScale) {
+    const fit = fitLabelScale(measure(1, text), availableWidth, minScale);
     const chars = Array.from(text);
     if (!fit.overflow || chars.length <= 1) return { scale: fit.scale, text };
     for (let n = chars.length - 1; n > 1; n--) {
@@ -15336,6 +15412,37 @@
       if (measure(fit.scale, cut) <= availableWidth) return { scale: fit.scale, text: cut };
     }
     return { scale: fit.scale, text: chars[0] + "\u2026" };
+  }
+
+  // A balloon's name and accidental sit on one line when that fits at
+  // stackedMaxScale or larger. In a tighter balloon the accidental moves to a
+  // second line, which leaves the name more width but less height (hence the
+  // cap). Switching at the cap means a growing note's name never gets smaller.
+  function fitBalloonName(text, hasAccidental, availableWidth, measureLine, measureName, { minScale, stackedMaxScale }) {
+    const line = fitLabelScale(measureLine(1, text), availableWidth, 0);
+    if (hasAccidental && line.scale < stackedMaxScale) {
+      const fitted = fitNoteViewName(text, availableWidth, measureName, minScale);
+      return { scale: Math.min(fitted.scale, stackedMaxScale), text: fitted.text, stacked: true };
+    }
+    return { ...fitNoteViewName(text, availableWidth, measureLine, minScale), stacked: false };
+  }
+
+  // Soft black glow that keeps the white Note View text readable on any color
+  // and across a note's border. Black in both themes: the text is always white.
+  function setNoteViewTextGlow(ctx) {
+    ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+  }
+
+  // Draws text offsetX from centerX with everything narrowed towards centerX.
+  function fillSqueezedText(ctx, text, centerX, offsetX, y, squeeze) {
+    ctx.save();
+    ctx.translate(centerX, 0);
+    ctx.scale(squeeze, 1);
+    ctx.fillText(text, offsetX, y);
+    ctx.restore();
   }
 
   function renderRibbonsNotes(ctx, mergedNotes, params) {
@@ -15544,11 +15651,7 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      // Add subtle black glow/shadow for text visibility
-      ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
+      setNoteViewTextGlow(ctx);
 
       const noteName = getNoteNameForMidi(midi, accidentalMode);
       const baseFontSize = Math.round(balloonRadius * 0.8);
@@ -15558,33 +15661,34 @@
       const prevDirection = ctx.direction;
       ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
       const { base: rawLetter, accidental: rawAccidental } = splitNoteName(noteName);
-      // The accidental has its own line, so only the name must fit the ribbon,
-      // inside its 2 px border. A short ribbon always allows 0.8 radius, the
-      // width of the shortest ribbon: room for any one English letter, so
-      // English names are never shrunk.
-      const nameRoom = Math.max(ribbonWidth - 4, ribbonWidth * 0.8, balloonRadius * 0.8);
+      // The accidental has its own line, so only the name must fit the ribbon.
+      // It stays just inside the border. The shortest ribbon has room for any
+      // one English letter at full size.
+      const nameRoom = ribbonWidth - 3;
       const fitted = fitNoteViewName(rawAccidental ? rawLetter : noteName, nameRoom, (scale, text) => {
         ctx.font = `bold ${baseFontSize * scale}px sans-serif`;
-        return ctx.measureText(text).width;
-      });
+        return ctx.measureText(text).width * LABEL_MIN_SQUEEZE;
+      }, NOTE_VIEW_NAME_MIN_PX / baseFontSize);
       const fontSize = baseFontSize * fitted.scale;
       ctx.font = `bold ${fontSize}px sans-serif`;
+      const squeeze = labelSqueeze(ctx.measureText(fitted.text).width, nameRoom);
       if (rawAccidental) {
         const letter = fitted.text;
         const accidental = rawAccidental === "♭" ? "♭" : "♯";
-        const lineSpacing = fontSize * 0.9;
-        const accidentalSize = Math.round(balloonRadius * 0.68) * fitted.scale;
+        // It has a line to itself, so it stays readable under a small name.
+        const accidentalSize = Math.max(Math.round(balloonRadius * 0.68) * fitted.scale, balloonRadius * 0.4);
+        const lineSpacing = Math.max(fontSize, accidentalSize) * 0.9;
 
         // Draw letter on top line
         ctx.font = `bold ${fontSize}px sans-serif`;
-        ctx.fillText(letter, ribbonCenterX, yPos - lineSpacing / 2);
+        fillSqueezedText(ctx, letter, ribbonCenterX, 0, yPos - lineSpacing / 2, squeeze);
 
         // Draw accidental on bottom line (slightly smaller and lower)
         ctx.font = `bold ${accidentalSize}px sans-serif`;
         ctx.fillText(accidental, ribbonCenterX, yPos + lineSpacing / 2 + fontSize * 0.12);
       } else {
         // No accidental - single line centered
-        ctx.fillText(fitted.text, ribbonCenterX, yPos);
+        fillSqueezedText(ctx, fitted.text, ribbonCenterX, 0, yPos, squeeze);
       }
       ctx.direction = prevDirection;
 
@@ -15783,6 +15887,7 @@
       const drawSegments = previewLayout
         ? [...noteViewRenderState.layoutSegments, previewLayout]
         : noteViewRenderState.layoutSegments;
+      const balloonLabels = [];
 
       for (let i = 0; i < drawSegments.length; i++) {
         const seg = drawSegments[i];
@@ -15804,7 +15909,13 @@
         ctx.strokeStyle = noteViewThemeStyles.outlineColor;
         ctx.lineWidth = 2;
         ctx.stroke();
+        balloonLabels.push({ midi, durMs, rebasedErr, xPos, yPos, horizontalRadius });
+      }
 
+      // Text goes on after every balloon is drawn, so that the next balloon
+      // never covers a name that reaches its own border.
+      setNoteViewTextGlow(ctx);
+      for (const { midi, durMs, rebasedErr, xPos, yPos, horizontalRadius } of balloonLabels) {
         ctx.fillStyle = NOTE_VIEW_TEXT_COLOR;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -15816,14 +15927,20 @@
         ctx.direction = activeNoteNaming.rtl ? "rtl" : "ltr";
         const { base: letter, accidental } = splitNoteName(noteName);
         const nameY = yPos - balloonRadius * 0.1 + 4;
-        const isFlat = accidental === "♭";
-        // Flats sit beside the name. A one-letter English name (none is wider
-        // than 0.8 em) keeps the old, tucked-in spacing; a wider name and its
-        // flat are set side by side by their inked shapes (the ♭ glyph has wide
-        // margins), a small gap apart, centred together.
+        const measureName = (scale, text) => {
+          ctx.font = `bold ${nameFontSize * scale}px sans-serif`;
+          return ctx.measureText(text).width;
+        };
+        const isShortName = measureName(1, letter) <= nameFontSize * 0.8;
+        const isSplit = accidental === "♭" || (accidental !== "" && !isShortName);
+        // The accidental sits beside the name. A one-letter English name (none is
+        // wider than 0.8 em) keeps the old spacing: a tucked-in flat, or a sharp
+        // typed straight after it. A wider name and its accidental are set side by
+        // side by their inked shapes (the ♭ and ♯ glyphs have wide margins), a
+        // small gap apart, centred together.
         const layoutName = (scale, text) => {
           ctx.font = `bold ${nameFontSize * scale}px sans-serif`;
-          if (!isFlat) return { width: ctx.measureText(text + accidental).width };
+          if (!isSplit) return { width: ctx.measureText(text + accidental).width };
           const nameMetrics = ctx.measureText(text);
           const nameWidth = nameMetrics.width;
           ctx.font = `bold ${flatFontSize * scale}px sans-serif`;
@@ -15843,40 +15960,59 @@
           const right = Math.max(nameOffset + nameWidth / 2, flatOffset + flatWidth / 2);
           return { width: right - left, nameOffset, flatOffset };
         };
-        // About the inner width of the balloon where the name sits; a short
-        // note's balloon is narrow, so never count it as less than 1.8 radii.
-        const nameRoom = Math.max(1.8 * balloonRadius, 1.7 * horizontalRadius);
-        const fitted = fitNoteViewName(letter, nameRoom,
-          (scale, text) => layoutName(scale, text).width);
-        if (isFlat) {
-          // Right-to-left names put the flat on the left.
+        // The name stays inside the border. Its letters narrow first, then the
+        // size drops, so the fit is worked out at the narrowest letter width.
+        // A one-letter English name keeps its full size in every balloon.
+        const nameRoom = 2 * horizontalRadius * NOTE_VIEW_NAME_WIDTH_SHARE;
+        const fitRoom = isShortName ? Math.max(1.8 * balloonRadius, nameRoom) : nameRoom;
+        const fitted = fitBalloonName(letter, accidental !== "", fitRoom,
+          (scale, text) => layoutName(scale, text).width * LABEL_MIN_SQUEEZE,
+          (scale, text) => measureName(scale, text) * LABEL_MIN_SQUEEZE, {
+            minScale: NOTE_VIEW_NAME_MIN_PX / nameFontSize,
+            stackedMaxScale: (balloonRadius * NOTE_VIEW_STACKED_NAME_FACTOR) / nameFontSize
+          });
+        const layout = fitted.stacked
+          ? { width: measureName(fitted.scale, fitted.text) }
+          : layoutName(fitted.scale, fitted.text);
+        const squeeze = labelSqueeze(layout.width, fitRoom);
+        const nameFont = `bold ${nameFontSize * fitted.scale}px sans-serif`;
+        if (fitted.stacked) {
+          ctx.font = nameFont;
+          fillSqueezedText(ctx, fitted.text, xPos, 0, yPos - balloonRadius * 0.16, squeeze);
+          ctx.font = `bold ${balloonRadius * 0.4}px sans-serif`;
+          ctx.fillText(accidental === "♭" ? "♭" : "♯", xPos, yPos + balloonRadius * 0.24);
+        } else if (isSplit) {
+          // Right-to-left names put the accidental on the left.
           const side = activeNoteNaming.rtl ? -1 : 1;
-          const { nameOffset, flatOffset } = layoutName(fitted.scale, fitted.text);
-          ctx.font = `bold ${nameFontSize * fitted.scale}px sans-serif`;
-          ctx.fillText(fitted.text, xPos + side * nameOffset, nameY);
+          ctx.font = nameFont;
+          fillSqueezedText(ctx, fitted.text, xPos, side * layout.nameOffset, nameY, squeeze);
           ctx.font = `bold ${flatFontSize * fitted.scale}px sans-serif`;
-          ctx.fillText(accidental, xPos + side * flatOffset, nameY);
+          fillSqueezedText(ctx, accidental, xPos, side * layout.flatOffset, nameY, squeeze);
         } else {
-          ctx.font = `bold ${nameFontSize * fitted.scale}px sans-serif`;
-          ctx.fillText(fitted.text + accidental, xPos, nameY);
+          ctx.font = nameFont;
+          fillSqueezedText(ctx, fitted.text + accidental, xPos, 0, nameY, squeeze);
         }
         ctx.direction = prevDirection;
 
+        // Time and cents move outward to make room for a two-line name.
+        const detailOffset = fitted.stacked ? 0.64 : 0.55;
         ctx.font = `${Math.round(balloonRadius * 0.45)}px sans-serif`;
         const durSecRaw = durMs / 1000;
         const durSec = durSecRaw.toFixed(1);
         const durSecDisplay = durSecRaw > 0 && durSecRaw < 1
           ? durSec.replace(/^0/, "")
           : durSec;
-        ctx.fillText(`${durSecDisplay}s`, xPos, yPos - balloonRadius * 0.55 - 1);
+        ctx.fillText(`${durSecDisplay}s`, xPos, yPos - balloonRadius * detailOffset - 1);
 
         ctx.font = `${Math.round(balloonRadius * 0.4)}px sans-serif`;
         const centsVal = 1200 * (Math.log(1 + rebasedErr) / Math.log(2));
         const centsText = centsVal >= 0
           ? `+${centsVal.toFixed(0)}¢`
           : `${centsVal.toFixed(0)}¢`;
-        ctx.fillText(centsText, xPos, yPos + balloonRadius * 0.55 + 1);
+        ctx.fillText(centsText, xPos, yPos + balloonRadius * detailOffset + 1);
       }
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
     }
 
     if (running && !noteViewRenderState.isLive) {

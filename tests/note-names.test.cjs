@@ -189,16 +189,16 @@ for (const target of TARGETS) {
   t('noteLabelHtml stacked (too wide for its cell)', () => {
     const a = load(source);
     const st = { stacked: true };
-    assert.equal(a.noteLabelHtml('Соль♯', '4', false, st),
-      '<span class="note-stack"><span class="note-base">Соль</span><span class="note-acc">♯</span></span><sup>4</sup>');
-    assert.equal(a.noteLabelHtml('Si♭', '', false, st),
-      '<span class="note-stack"><span class="note-base">Si</span><span class="note-acc"><span class="flat-sym">♭</span></span></span>');
-    assert.equal(a.noteLabelHtml('ABCDE', '4', false, st),
-      '<span class="note-stack"><span class="note-base">ABCDE</span></span><sup>4</sup>');
-    assert.equal(a.noteLabelHtml('סול♯', '4', true, st),
-      '<bdi dir="rtl" class="note-stack"><span class="note-base">סול</span><span class="note-acc">♯</span></bdi><sup>4</sup>');
-    assert.equal(a.noteLabelHtml('<&>#', '4', false, st),
-      '<span class="note-stack"><span class="note-base">&lt;&amp;&gt;</span><span class="note-acc">#</span></span><sup>4</sup>');
+    // The name alone on the first line; the accidental, then the octave, below.
+    const two = (base, second) => '<span class="note-stack">' + base +
+      (second ? '<span class="note-second">' + second + '</span>' : '') + '</span>';
+    const name = (text) => '<span class="note-base">' + text + '</span>';
+    assert.equal(a.noteLabelHtml('Соль♯', '4', false, st), two(name('Соль'), '♯<sup>4</sup>'));
+    assert.equal(a.noteLabelHtml('Si♭', '', false, st), two(name('Si'), '<span class="flat-sym">♭</span>'));
+    assert.equal(a.noteLabelHtml('ABCDE', '4', false, st), two(name('ABCDE'), '<sup>4</sup>'));
+    assert.equal(a.noteLabelHtml('ABCDE', '', false, st), two(name('ABCDE'), ''));
+    assert.equal(a.noteLabelHtml('סול♯', '4', true, st), two('<bdi dir="rtl" class="note-base">סול</bdi>', '♯<sup>4</sup>'));
+    assert.equal(a.noteLabelHtml('<&>#', '4', false, st), two(name('&lt;&amp;&gt;'), '#<sup>4</sup>'));
     // The default layout is unchanged by the option's existence.
     assert.equal(a.noteLabelHtml('D♭', '4', false, { stacked: false }), a.noteLabelHtml('D♭', '4', false));
   });
